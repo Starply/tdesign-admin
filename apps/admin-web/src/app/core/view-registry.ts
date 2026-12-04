@@ -1,0 +1,25 @@
+import { Type } from '@angular/core';
+
+/**
+ * 后端菜单 component 字符串 -> 懒加载组件。
+ *
+ * 对应原 Vue 版 `import.meta.glob('../views/**')` + `registerComponent`：
+ * Angular 不能运行时按字符串扫描目录，必须显式登记。
+ * 迁移时这张表由脚本按 views 目录生成即可。
+ */
+export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
+  'dashboard/index': () =>
+    import('../pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+  'system/user/index': () =>
+    import('../pages/system/user/user-list.component').then((m) => m.UserListComponent),
+  'system/role/index': () =>
+    import('../pages/system/role/role-list.component').then((m) => m.RoleListComponent),
+  'system/menu/index': () =>
+    import('../pages/system/menu/menu-list.component').then((m) => m.MenuListComponent),
+  'system/dept/index': () =>
+    import('../pages/system/dept/dept-list.component').then((m) => m.DeptListComponent),
+  'system/post/index': () =>
+    import('../pages/system/post/post-list.component').then((m) => m.PostListComponent),
+  'system/tenant/index': () =>
+    import('../pages/system/tenant/tenant-list.component').then((m) => m.TenantListComponent),
+};

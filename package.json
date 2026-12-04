@@ -1,0 +1,13 @@
+{
+  "name": "tdesign-admin",
+  "version": "0.1.0",
+  "private": true,
+  "description": "芋道管理后台（精简版）的 Angular + NestJS 复写工程",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter admin-web start",
+    "build": "pnpm --filter admin-web build"
+  }
+}

@@ -1,0 +1,72 @@
+import { Route, Routes } from '@angular/router';
+
+import { authGuard } from './core/auth.guard';
+import { MenuNode } from './core/models';
+import { VIEW_REGISTRY } from './core/view-registry';
+
+/** 把后端菜单树拍平成"有组件"的叶子节点。 */
+function flattenMenus(menus: MenuNode[]): MenuNode[] {
+  const result: MenuNode[] = [];
+  for (const menu of menus) {
+    if (menu.children?.length) result.push(...flattenMenus(menu.children));
+    else if (menu.component && menu.visible) result.push(menu);
+  }
+  return result;
+}
+
+/**
+ * 根据后端菜单生成路由表。
+ *
+ * 与原 Vue 版一致：菜单仍由后端下发，前端只按 component 字符串找到页面组件。
+ * 差异：Angular 需要显式组件注册表（VIEW_REGISTRY），不能运行时 glob 扫描。
+ */
+export function buildRoutes(menus: MenuNode[]): Routes {
+  const viewRoutes: Route[] = flattenMenus(menus)
+    .filter(
+      (menu) =>
+        menu.component &&
+        VIEW_REGISTRY[menu.component] &&
+        menu.path.replace(/^\/+/, '') !== 'dashboard',
+    )
+    .map((menu) => ({
+      path: menu.path.replace(/^\/+/, ''),
+      loadComponent: VIEW_REGISTRY[menu.component as string],
+      data: { title: menu.name, icon: menu.icon },
+    }));
+
+  // 后端菜单里没有“工作台”，但它是登录后的默认落点，固定注册。
+  const dashboardRoute: Route = {
+    path: 'dashboard',
+    loadComponent: () =>
+      import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
+    data: { title: '工作台' },
+  };
+
+  return [
+    {
+      path: 'login',
+      loadComponent: () =>
+        import('./pages/login/login.component').then((m) => m.LoginComponent),
+    },
+    {
+      path: '',
+      canActivate: [authGuard],
+      loadComponent: () =>
+        import('./layout/admin-layout.component').then((m) => m.AdminLayoutComponent),
+      children: [
+        { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+        dashboardRoute,
+        ...viewRoutes,
+        {
+          path: '**',
+          loadComponent: () =>
+            import('./pages/error/not-found.component').then((m) => m.NotFoundComponent),
+        },
+      ],
+    },
+    { path: '**', redirectTo: '' },
+  ];
+}
+
+/** 应用启动时的路由表：登录页 + 空布局，登录成功后再按菜单重置。 */
+export const routes: Routes = buildRoutes([]);
