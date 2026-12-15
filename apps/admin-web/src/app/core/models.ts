@@ -136,6 +136,30 @@ export interface PostRow {
   createTime?: number;
 }
 
+/** 字典类型列表行（对齐芋道 DictTypeRespVO）。 */
+export interface DictTypeRow {
+  id: number;
+  name: string;
+  type: string;
+  status: number;
+  remark?: string;
+  createTime?: number;
+}
+
+/** 字典数据列表行（对齐芋道 DictDataRespVO）。 */
+export interface DictDataRow {
+  id: number;
+  sort: number;
+  label: string;
+  value: string;
+  dictType: string;
+  status: number;
+  colorType?: string;
+  cssClass?: string;
+  remark?: string;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;

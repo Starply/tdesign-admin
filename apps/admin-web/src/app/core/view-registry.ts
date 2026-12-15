@@ -20,6 +20,10 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/dept/dept-list.component').then((m) => m.DeptListComponent),
   'system/post/index': () =>
     import('../pages/system/post/post-list.component').then((m) => m.PostListComponent),
+  'system/dict/index': () =>
+    import('../pages/system/dict/dict-type-list.component').then((m) => m.DictTypeListComponent),
+  'system/dict/data': () =>
+    import('../pages/system/dict/dict-data-list.component').then((m) => m.DictDataListComponent),
   'system/tenant/index': () =>
     import('../pages/system/tenant/tenant-list.component').then((m) => m.TenantListComponent),
 };
