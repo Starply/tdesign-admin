@@ -283,15 +283,16 @@ function flattenTree<T extends { id: number; children?: T[] }>(nodes: T[]): T[] 
   return nodes.flatMap((node) => [node, ...(node.children?.length ? flattenTree(node.children) : [])]);
 }
 
-/** 树形列表带查询条件时退化为平铺结果，方便页面直接展示。 */
+/** 树形数据按查询条件过滤；真实后端返回的是扁平列表，这里同样摊平后再返回。 */
 function filterTree<T extends { id: number; name: string; status?: number; children?: T[] }>(
   nodes: T[],
   params: URLSearchParams,
 ): T[] {
   const name = (params.get('name') ?? '').trim();
   const status = params.get('status');
-  if (!name && (status == null || status === '')) return nodes;
-  return flattenTree(nodes).filter(
+  const flat = flattenTree(nodes);
+  if (!name && (status == null || status === '')) return flat;
+  return flat.filter(
     (item) =>
       (!name || item.name.includes(name)) &&
       (status == null || status === '' || item.status === Number(status)),

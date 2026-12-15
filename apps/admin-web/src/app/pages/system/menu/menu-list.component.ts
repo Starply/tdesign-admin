@@ -27,6 +27,7 @@ import type {
   SelectSingleValue,
   SwitchValue,
   TableColumn,
+  TableTreeConfig,
 } from '@tdesign-ng/components';
 
 import { ApiResult, MenuRow, OptionRow } from '../../../core/models';
@@ -136,20 +137,18 @@ function collectDescendants(nodes: MenuRow[], targetId: number, result: Set<numb
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
           <span class="spacer"></span>
-          <span class="page-subtitle">共 {{ tableRows().length }} 条</span>
+          <span class="page-subtitle">共 {{ menuCount() }} 条</span>
         </div>
       </div>
 
       <div class="stat-card" style="padding: 0;">
         <t-table
           rowKey="id"
-          [data]="tableRows()"
+          [data]="menus()"
           [columns]="columns"
           [loading]="loading()"
+          [tree]="treeConfig"
         >
-          <ng-template tTableCell="name" let-row>
-            <span [style.paddingLeft.px]="row.depth * 20">{{ row.name }}</span>
-          </ng-template>
           <ng-template tTableCell="type" let-row>
             <t-tag [theme]="typeTheme(row.type)" variant="light">{{ typeText(row.type) }}</t-tag>
           </ng-template>
@@ -306,7 +305,8 @@ export class MenuListComponent implements OnInit {
   private readonly message = inject(TMessageService);
 
   readonly menus = signal<MenuRow[]>([]);
-  readonly tableRows = computed(() => flattenMenus(this.menus()));
+  readonly menuCount = computed(() => flattenMenus(this.menus()).length);
+  readonly treeConfig: TableTreeConfig = { childrenKey: 'children' };
   readonly loading = signal(false);
 
   readonly queryName = signal('');
