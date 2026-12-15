@@ -6,6 +6,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -17,25 +18,34 @@ import {
   THeader,
   TLayout,
   TMenu,
-  TMenuItem,
   TSubmenu,
   TTag,
 } from '@tdesign-ng/components';
-import type { MenuValue } from '@tdesign-ng/components';
 import { TIcon, TD_ICON_NAMES } from '@tdesign-ng/icons';
 
 import { AuthService } from '../core/auth.service';
+import { MenuNode } from '../core/models';
+
+/** 隐藏菜单（visible=false）连同其子菜单一起不展示。 */
+function visibleMenus(menus: MenuNode[]): MenuNode[] {
+  return menus
+    .filter((menu) => menu.visible)
+    .map((menu) => ({
+      ...menu,
+      children: menu.children ? visibleMenus(menu.children) : [],
+    }));
+}
 
 @Component({
   selector: 'app-admin-layout',
   imports: [
     RouterOutlet,
+    NgTemplateOutlet,
     TLayout,
     TAside,
     THeader,
     TContent,
     TMenu,
-    TMenuItem,
     TSubmenu,
     TIcon,
     TTag,
@@ -57,37 +67,40 @@ import { AuthService } from '../core/auth.service';
         <t-menu
           theme="dark"
           [value]="activePath()"
-          (valueChange)="onMenuChange($event)"
         >
-          @for (menu of menus(); track menu.id) {
-            @if (menu.children?.length) {
-              <t-submenu [value]="menu.path" [title]="menu.name">
-                @for (child of menu.children; track child.id) {
-                  @if (child.children?.length) {
-                    <t-submenu [value]="child.path" [title]="child.name">
-                      @for (leaf of child.children; track leaf.id) {
-                        <t-menu-item [value]="leaf.path">
-                          <t-icon [name]="iconName(leaf.icon)" />
-                          {{ leaf.name }}
-                        </t-menu-item>
-                      }
-                    </t-submenu>
-                  } @else {
-                    <t-menu-item [value]="child.path">
-                      <t-icon [name]="iconName(child.icon)" />
-                      {{ child.name }}
-                    </t-menu-item>
-                  }
-                }
+          <ng-container
+            [ngTemplateOutlet]="menuNodes"
+            [ngTemplateOutletContext]="{ $implicit: menus() }"
+          />
+        </t-menu>
+
+        <ng-template #menuNodes let-items>
+          @for (item of items; track item.id) {
+            @if (item.children?.length) {
+              <t-submenu [value]="item.path" [title]="item.name">
+                <ng-container
+                  [ngTemplateOutlet]="menuNodes"
+                  [ngTemplateOutletContext]="{ $implicit: item.children }"
+                />
               </t-submenu>
             } @else {
-              <t-menu-item [value]="menu.path">
-                <t-icon [name]="iconName(menu.icon)" />
-                {{ menu.name }}
-              </t-menu-item>
+              <!-- 不用 t-menu-item：它的 click output 与 host click 同名，会抛错并阻断导航 -->
+              <div
+                class="t-menu__item"
+                [class.t-is-active]="activePath() === item.path"
+                role="menuitem"
+                tabindex="0"
+                (click)="navigate(item.path)"
+                (keydown.enter)="navigate(item.path)"
+              >
+                <t-icon [name]="iconName(item.icon)" />
+                <a class="t-menu__item-link" tabindex="-1">
+                  <span class="t-menu__content">{{ item.name }}</span>
+                </a>
+              </div>
             }
           }
-        </t-menu>
+        </ng-template>
 
         <div class="sidebar__footer">PoC · tdesign-ng 0.3.0</div>
       </t-aside>
@@ -196,7 +209,7 @@ export class AdminLayoutComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly menus = this.auth.menus;
+  readonly menus = computed(() => visibleMenus(this.auth.menus()));
   readonly user = this.auth.user;
   readonly activePath = signal(this.normalizeUrl(this.router.url));
   readonly avatarText = computed(() => this.user()?.nickname?.slice(0, 1) ?? 'U');
@@ -212,17 +225,13 @@ export class AdminLayoutComponent {
       });
   }
 
-  onMenuChange(value: MenuValue): void {
-    if (typeof value !== 'string') return;
-
-    const target = value.startsWith('/') ? value : `/${value}`;
-    const routePath = target.replace(/^\/+/, '');
+  /** 目录节点只负责展开，只有在路由表里注册过的页面才导航。 */
+  navigate(path: string): void {
+    const routePath = path.replace(/^\/+/, '');
     const layoutRoute = this.router.config.find((route) => route.path === '');
     const exists = layoutRoute?.children?.some((route) => route.path === routePath);
-
-    // 目录节点（如 /system/tenant）只负责展开，没有对应页面时不导航。
     if (!exists) return;
-    void this.router.navigateByUrl(target);
+    void this.router.navigateByUrl(path);
   }
 
   /** 后端图标可能是 Element Plus 名称，未收录时退回 TDesign 通用图标。 */

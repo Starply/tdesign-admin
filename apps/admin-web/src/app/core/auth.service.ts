@@ -13,12 +13,8 @@ import {
   UserInfo,
 } from './models';
 import { TokenStore } from './token.store';
-import { VIEW_REGISTRY } from './view-registry';
 
 const API = environment.apiBase;
-
-/** 精简版只保留这些根菜单，其余后端菜单不注册路由、不展示。 */
-const SUPPORTED_MENU_ROOTS = ['/system', '/infra', '/dashboard'];
 
 /**
  * 后端菜单的 path 可能是相对父级的（如 system -> user），
@@ -38,36 +34,6 @@ function normalizeMenus(menus: MenuNode[], parentPath = ''): MenuNode[] {
       children: menu.children ? normalizeMenus(menu.children, path) : [],
     };
   });
-}
-
-function filterSupportedMenus(menus: MenuNode[]): MenuNode[] {
-  return menus
-    .filter((menu) =>
-      SUPPORTED_MENU_ROOTS.some(
-        (root) => menu.path === root || menu.path.startsWith(`${root}/`),
-      ),
-    )
-    .map((menu) => ({
-      ...menu,
-      children: menu.children ? filterSupportedMenus(menu.children) : [],
-    }));
-}
-
-/**
- * PoC 阶段只注册了少量页面，过滤掉没有实现页面的菜单，避免点击后 404。
- * 正式迁移时可去掉这一层，或改为只过滤“未实现模块”。
- */
-function filterRegisteredMenus(menus: MenuNode[]): MenuNode[] {
-  return menus
-    .map((menu) => ({
-      ...menu,
-      children: menu.children ? filterRegisteredMenus(menu.children) : [],
-    }))
-    .filter(
-      (menu) =>
-        (menu.children?.length ?? 0) > 0 ||
-        (menu.component != null && VIEW_REGISTRY[menu.component] != null),
-    );
 }
 
 @Injectable({ providedIn: 'root' })
@@ -166,7 +132,7 @@ export class AuthService {
     this.roles.set(result.data.roles ?? []);
     this.permissions.set(result.data.permissions ?? []);
     const normalized = normalizeMenus(result.data.menus ?? []);
-    this.menus.set(filterRegisteredMenus(filterSupportedMenus(normalized)));
+    this.menus.set(normalized);
   }
 
   /** 按最新菜单重置路由配置；登录成功、刷新会话时都会执行。 */

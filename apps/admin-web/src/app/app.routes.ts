@@ -14,24 +14,27 @@ function flattenMenus(menus: MenuNode[]): MenuNode[] {
   return result;
 }
 
+/** 未迁移页面统一落到占位组件，避免点击后端菜单直接 404。 */
+const pendingComponent = () =>
+  import('./pages/error/pending.component').then((m) => m.PendingComponent);
+
 /**
  * 根据后端菜单生成路由表。
  *
  * 与原 Vue 版一致：菜单仍由后端下发，前端只按 component 字符串找到页面组件。
- * 差异：Angular 需要显式组件注册表（VIEW_REGISTRY），不能运行时 glob 扫描。
+ * 差异：Angular 需要显式组件注册表（VIEW_REGISTRY），不能运行时 glob 扫描；
+ * 未注册的菜单走占位页，等页面迁移完成后补注册即可。
  */
 export function buildRoutes(menus: MenuNode[]): Routes {
   const viewRoutes: Route[] = flattenMenus(menus)
     .filter(
       (menu) =>
-        menu.component &&
-        VIEW_REGISTRY[menu.component] &&
-        menu.path.replace(/^\/+/, '') !== 'dashboard',
+        menu.component && menu.path.replace(/^\/+/, '') !== 'dashboard',
     )
     .map((menu) => ({
       path: menu.path.replace(/^\/+/, ''),
-      loadComponent: VIEW_REGISTRY[menu.component as string],
-      data: { title: menu.name, icon: menu.icon },
+      loadComponent: VIEW_REGISTRY[menu.component as string] ?? pendingComponent,
+      data: { title: menu.name, icon: menu.icon, component: menu.component },
     }));
 
   // 后端菜单里没有“工作台”，但它是登录后的默认落点，固定注册。

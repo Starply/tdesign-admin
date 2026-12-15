@@ -158,7 +158,7 @@ url: jdbc:mysql://172.29.254.0:3306/ruoyi-pro...
 - 租户：新增/编辑/删除/状态切换代码已完成（弹窗与表单已验证）。
 - 浏览器端 Mock 后端作为离线模式保留。
 - 动态路由：`router.resetConfig(buildRoutes(menus))` + `VIEW_REGISTRY` 懒加载。
-- 菜单路径归一化：兼容后端相对父级的 `path`（`system` + `user` → `/system/user`），并过滤未实现页面。
+- 菜单路径归一化：兼容后端相对父级的 `path`（`system` + `user` → `/system/user`）；侧边栏按后端菜单全量渲染，未迁移页面落到「页面待迁移」占位页。
 - 路由守卫：未登录跳转 `/login?redirect=...`。
 - 生产构建与按路由 code splitting。
 
