@@ -91,6 +91,16 @@ export interface TenantRow {
   createTime: number;
 }
 
+/** 租户套餐列表行（对齐芋道 TenantPackageRespVO）。 */
+export interface TenantPackageRow {
+  id: number;
+  name: string;
+  status: number;
+  remark?: string;
+  menuIds: number[];
+  createTime?: number;
+}
+
 /** 菜单列表行（对齐芋道 MenuRespVO，树形返回）。 */
 export interface MenuRow {
   id: number;

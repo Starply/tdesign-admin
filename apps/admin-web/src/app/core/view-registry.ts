@@ -28,4 +28,8 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/notice/notice-list.component').then((m) => m.NoticeListComponent),
   'system/tenant/index': () =>
     import('../pages/system/tenant/tenant-list.component').then((m) => m.TenantListComponent),
+  'system/tenant-package/index': () =>
+    import('../pages/system/tenant-package/tenant-package-list.component').then(
+      (m) => m.TenantPackageListComponent,
+    ),
 };
