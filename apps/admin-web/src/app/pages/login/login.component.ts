@@ -21,7 +21,7 @@ import { AuthService } from '../../core/auth.service';
       <div class="login-card">
         <h1 class="login-title">芋道管理后台</h1>
         <p class="login-desc">
-          Angular 22 + tdesign-ng 0.2.0 复写可行性验证。<br />
+          Angular 22 + tdesign-ng 0.3.0 复写可行性验证。<br />
           默认通过 dev-server 代理连接本地 47080 的 Java 后端，登录后按后端菜单动态注册路由。
         </p>
 
