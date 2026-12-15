@@ -63,10 +63,21 @@ import { AuthService } from '../core/auth.service';
             @if (menu.children?.length) {
               <t-submenu [value]="menu.path" [title]="menu.name">
                 @for (child of menu.children; track child.id) {
-                  <t-menu-item [value]="child.path">
-                    <t-icon [name]="iconName(child.icon)" />
-                    {{ child.name }}
-                  </t-menu-item>
+                  @if (child.children?.length) {
+                    <t-submenu [value]="child.path" [title]="child.name">
+                      @for (leaf of child.children; track leaf.id) {
+                        <t-menu-item [value]="leaf.path">
+                          <t-icon [name]="iconName(leaf.icon)" />
+                          {{ leaf.name }}
+                        </t-menu-item>
+                      }
+                    </t-submenu>
+                  } @else {
+                    <t-menu-item [value]="child.path">
+                      <t-icon [name]="iconName(child.icon)" />
+                      {{ child.name }}
+                    </t-menu-item>
+                  }
                 }
               </t-submenu>
             } @else {
@@ -85,7 +96,7 @@ import { AuthService } from '../core/auth.service';
         <t-header class="topbar">
           <div class="topbar__crumb">Angular 22 + tdesign-ng 可行性验证</div>
           <div class="topbar__right">
-            <t-tag theme="success" variant="light">Mock 后端</t-tag>
+            <t-tag theme="success" variant="light">真实后端</t-tag>
             <t-avatar shape="circle" [content]="avatarText()" />
             <span class="topbar__user">{{ user()?.nickname }}</span>
             <t-button variant="text" theme="default" (click)="logout()">
