@@ -6,3 +6,8 @@ allowBuilds:
   esbuild: true
   lmdb: true
   msgpackr-extract: true
+
+minimumReleaseAgeExclude:
+  - '@tdesign-ng/components@0.3.0'
+  - '@tdesign-ng/icons@0.3.0'
+  - '@tdesign-ng/styles@0.3.0'

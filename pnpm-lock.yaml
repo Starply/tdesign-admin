@@ -32,14 +32,14 @@ importers:
         specifier: 22.3.0
         version: 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@tdesign-ng/components':
-        specifier: 0.2.0
-        version: 0.2.0(f1c4ecec65b3eb4026e1f48d4e777e31)
+        specifier: 0.3.0
+        version: 0.3.0(ebea594036bf37a665029c0515577a91)
       '@tdesign-ng/icons':
-        specifier: 0.2.0
-        version: 0.2.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
+        specifier: 0.3.0
+        version: 0.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))
       '@tdesign-ng/styles':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       rxjs:
         specifier: ~7.8.2
         version: 7.8.2
@@ -1255,22 +1255,23 @@ packages:
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
-  '@tdesign-ng/components@0.2.0':
-    resolution: {integrity: sha512-sL+POlTpmY7l1OAyG0tcLKXjBbweXOXpoDOZYhlhz9Enn3GcYmo/AmA30IrytWoX7gwI4+ZiexG0Qr5ol8nHiA==}
+  '@tdesign-ng/components@0.3.0':
+    resolution: {integrity: sha512-lxm1UdGcoDjY7QKV0zBbMvRpY4b4ooJsmIgNJCGcrT3FGeQGrbu7No8wue6oLnF5vaqIeqxMnwh/2/fkb6jWpQ==}
     peerDependencies:
       '@angular/cdk': '>=19.0.0 <24.0.0'
       '@angular/common': '>=19.0.0 <24.0.0'
       '@angular/core': '>=19.0.0 <24.0.0'
       '@angular/forms': '>=19.0.0 <24.0.0'
-      '@tdesign-ng/styles': ^0.2.0
+      '@angular/router': '>=19.0.0 <24.0.0'
+      '@tdesign-ng/styles': ^0.3.0
 
-  '@tdesign-ng/icons@0.2.0':
-    resolution: {integrity: sha512-Bkn/7lC6BIlw54Pok4u2JR8URaEPYzTWo/6bV8vZmG7+y6PKrZFdfLjBviur7guNI+vLmoDXT7dUUbBTBpSDFA==}
+  '@tdesign-ng/icons@0.3.0':
+    resolution: {integrity: sha512-B1+QpU/GxzvXMX2gf2xGUnxrbHkb5rOvy5onYCPNnQdcbd6LctvLdrFA1AH1xFHDUiSzyY7mxKIjm00GoesbYw==}
     peerDependencies:
       '@angular/core': '>=19.0.0 <24.0.0'
 
-  '@tdesign-ng/styles@0.2.0':
-    resolution: {integrity: sha512-riMmO+KoHyzBzpV4+eYlLmsxh62uVlir/K/f7FcXo0F9nt8byOsgyH413FEDkRBr3GTQ+9tWokCDjFPWGlbrgg==}
+  '@tdesign-ng/styles@0.3.0':
+    resolution: {integrity: sha512-VvJ9jROVJyw6aqr+1BtUN8nbu9qgvHDOEe0imhyjqX2NznqlFShCiY4x5tAQ7MgWkxeEVqcXBnGvfd91s7QLKA==}
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -3221,22 +3222,23 @@ snapshots:
 
   '@standard-schema/spec@1.1.0': {}
 
-  '@tdesign-ng/components@0.2.0(f1c4ecec65b3eb4026e1f48d4e777e31)':
+  '@tdesign-ng/components@0.3.0(ebea594036bf37a665029c0515577a91)':
     dependencies:
       '@angular/cdk': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/forms@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
       '@angular/common': 22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2)
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
       '@angular/forms': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
-      '@tdesign-ng/styles': 0.2.0
+      '@angular/router': 22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(@angular/platform-browser@22.3.0(@angular/common@22.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))(rxjs@7.8.2))(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)))(rxjs@7.8.2)
+      '@tdesign-ng/styles': 0.3.0
       qrcode: 1.5.4
       tslib: 2.9.1
 
-  '@tdesign-ng/icons@0.2.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))':
+  '@tdesign-ng/icons@0.3.0(@angular/core@22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2))':
     dependencies:
       '@angular/core': 22.3.0(@angular/compiler@22.3.0)(rxjs@7.8.2)
       tslib: 2.9.1
 
-  '@tdesign-ng/styles@0.2.0': {}
+  '@tdesign-ng/styles@0.3.0': {}
 
   '@tybys/wasm-util@0.10.5':
     dependencies:
