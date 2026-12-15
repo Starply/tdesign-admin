@@ -24,6 +24,8 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/dict/dict-type-list.component').then((m) => m.DictTypeListComponent),
   'system/dict/data': () =>
     import('../pages/system/dict/dict-data-list.component').then((m) => m.DictDataListComponent),
+  'system/notice/index': () =>
+    import('../pages/system/notice/notice-list.component').then((m) => m.NoticeListComponent),
   'system/tenant/index': () =>
     import('../pages/system/tenant/tenant-list.component').then((m) => m.TenantListComponent),
 };

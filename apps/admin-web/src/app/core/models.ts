@@ -160,6 +160,17 @@ export interface DictDataRow {
   createTime?: number;
 }
 
+/** 通知公告列表行（对齐芋道 NoticeRespVO）。 */
+export interface NoticeRow {
+  id: number;
+  title: string;
+  type: number;
+  content: string;
+  status: number;
+  remark?: string;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;
