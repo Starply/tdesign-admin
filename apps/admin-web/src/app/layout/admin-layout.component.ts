@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   signal,
 } from '@angular/core';
@@ -45,8 +46,6 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
     TAside,
     THeader,
     TContent,
-    TMenu,
-    TSubmenu,
     TIcon,
     TTag,
     TAvatar,
@@ -64,39 +63,41 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
           </div>
         </div>
 
-        <t-menu
-          theme="dark"
-          [value]="activePath()"
-        >
+        <nav class="side-menu">
           <ng-container
             [ngTemplateOutlet]="menuNodes"
-            [ngTemplateOutletContext]="{ $implicit: menus() }"
+            [ngTemplateOutletContext]="{ $implicit: menus(), level: 0 }"
           />
-        </t-menu>
+        </nav>
 
-        <ng-template #menuNodes let-items>
+        <ng-template #menuNodes let-items let-level="level">
           @for (item of items; track item.id) {
             @if (item.children?.length) {
-              <t-submenu [value]="item.path" [title]="item.name">
+              <div
+                class="side-menu__title"
+                [style.paddingLeft.px]="12 + level * 14"
+                (click)="toggleExpand(item.id)"
+              >
+                <span class="side-menu__text">{{ item.name }}</span>
+                <span class="side-menu__arrow">
+                  {{ expanded().has(item.id) ? '▾' : '▸' }}
+                </span>
+              </div>
+              @if (expanded().has(item.id)) {
                 <ng-container
                   [ngTemplateOutlet]="menuNodes"
-                  [ngTemplateOutletContext]="{ $implicit: item.children }"
+                  [ngTemplateOutletContext]="{ $implicit: item.children, level: level + 1 }"
                 />
-              </t-submenu>
+              }
             } @else {
-              <!-- 不用 t-menu-item：它的 click output 与 host click 同名，会抛错并阻断导航 -->
               <div
-                class="t-menu__item"
-                [class.t-is-active]="activePath() === item.path"
-                role="menuitem"
-                tabindex="0"
+                class="side-menu__item"
+                [class.side-menu__item--active]="activePath() === item.path"
+                [style.paddingLeft.px]="12 + level * 14"
                 (click)="navigate(item.path)"
-                (keydown.enter)="navigate(item.path)"
               >
                 <t-icon [name]="iconName(item.icon)" />
-                <a class="t-menu__item-link" tabindex="-1">
-                  <span class="t-menu__content">{{ item.name }}</span>
-                </a>
+                <span class="side-menu__text">{{ item.name }}</span>
               </div>
             }
           }
@@ -172,6 +173,50 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         font-size: 12px;
       }
 
+      .side-menu {
+        flex: 1;
+        overflow-y: auto;
+        padding-bottom: 12px;
+      }
+
+      .side-menu__title,
+      .side-menu__item {
+        display: flex;
+        height: 40px;
+        align-items: center;
+        gap: 8px;
+        padding-right: 12px;
+        color: rgb(255 255 255 / 65%);
+        font-size: 14px;
+        cursor: pointer;
+        user-select: none;
+        transition: background 0.2s, color 0.2s;
+      }
+
+      .side-menu__title:hover,
+      .side-menu__item:hover {
+        background: rgb(255 255 255 / 8%);
+        color: #fff;
+      }
+
+      .side-menu__item--active,
+      .side-menu__item--active:hover {
+        background: #0052d9;
+        color: #fff;
+      }
+
+      .side-menu__text {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .side-menu__arrow {
+        color: rgb(255 255 255 / 45%);
+        font-size: 12px;
+      }
+
       .topbar {
         display: flex;
         height: 60px;
@@ -212,6 +257,7 @@ export class AdminLayoutComponent {
   readonly menus = computed(() => visibleMenus(this.auth.menus()));
   readonly user = this.auth.user;
   readonly activePath = signal(this.normalizeUrl(this.router.url));
+  readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
   readonly avatarText = computed(() => this.user()?.nickname?.slice(0, 1) ?? 'U');
 
   constructor() {
@@ -223,6 +269,38 @@ export class AdminLayoutComponent {
       .subscribe((event) => {
         this.activePath.set(this.normalizeUrl((event as NavigationEnd).urlAfterRedirects));
       });
+
+    // 菜单加载或路由变化时，自动展开当前页面的所有上级目录。
+    effect(() => {
+      const path = this.activePath();
+      const menus = this.menus();
+      this.expanded.update((current) => {
+        const next = new Set(current);
+        const walk = (nodes: MenuNode[], ancestors: number[]): boolean => {
+          for (const node of nodes) {
+            if (node.path === path) {
+              ancestors.forEach((id) => next.add(id));
+              return true;
+            }
+            if (node.children?.length && walk(node.children, [...ancestors, node.id])) {
+              return true;
+            }
+          }
+          return false;
+        };
+        walk(menus, []);
+        return next;
+      });
+    });
+  }
+
+  toggleExpand(id: number): void {
+    this.expanded.update((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   /** 目录节点只负责展开，只有在路由表里注册过的页面才导航。 */
