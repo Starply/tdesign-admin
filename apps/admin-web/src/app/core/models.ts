@@ -399,6 +399,13 @@ export interface SocialUserRow {
   createTime?: number;
 }
 
+/** 地区树节点（对齐芋道 AreaNodeRespVO）。 */
+export interface AreaNode {
+  id: number;
+  name: string;
+  children?: AreaNode[];
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;

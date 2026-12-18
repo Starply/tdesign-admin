@@ -88,4 +88,8 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/social/social-user-list.component').then(
       (m) => m.SocialUserListComponent,
     ),
+  'system/area/index': () =>
+    import('../pages/system/area/area-list.component').then(
+      (m) => m.AreaListComponent,
+    ),
 };
