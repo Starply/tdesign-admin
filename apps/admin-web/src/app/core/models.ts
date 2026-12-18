@@ -532,6 +532,96 @@ export interface ApiErrorLogRow {
   createTime?: number;
 }
 
+/** demo01 单表联系人行（对齐芋道 Demo01ContactRespVO）。 */
+export interface Demo01ContactRow {
+  id: number;
+  name: string;
+  sex?: number;
+  birthday?: number;
+  description?: string;
+  avatar?: string;
+  createTime?: number;
+}
+
+/** demo02 树表分类节点（对齐芋道 Demo02CategoryRespVO）。 */
+export interface Demo02CategoryRow {
+  id: number;
+  name: string;
+  parentId: number;
+  createTime?: number;
+  children?: Demo02CategoryRow[];
+}
+
+/** demo03 学生行（normal / inner / erp 三种场景结构一致）。 */
+export interface Demo03StudentRow {
+  id: number;
+  name: string;
+  sex?: number;
+  birthday?: number;
+  description?: string;
+  createTime?: number;
+}
+
+/** demo03 子表课程。 */
+export interface Demo03CourseRow {
+  id?: number;
+  studentId?: number;
+  name: string;
+  score?: number;
+}
+
+/** demo03 子表成绩。 */
+export interface Demo03GradeRow {
+  id?: number;
+  studentId?: number;
+  name: string;
+  teacher: string;
+}
+
+/** 代码生成表配置行（对齐芋道 CodegenTableRespVO）。 */
+export interface CodegenTableRow {
+  id: number;
+  scene?: number;
+  tableName: string;
+  tableComment?: string;
+  remark?: string;
+  moduleName?: string;
+  businessName?: string;
+  className?: string;
+  classComment?: string;
+  author?: string;
+  templateType?: number;
+  frontType?: number;
+  createTime?: number;
+}
+
+/** 数据库中可导入的表。 */
+export interface CodegenDbTableRow {
+  name: string;
+  comment?: string;
+}
+
+/** 代码生成列配置（对齐芋道 CodegenColumnRespVO）。 */
+export interface CodegenColumnRow {
+  id: number;
+  tableId?: number;
+  columnName: string;
+  dataType?: string;
+  columnComment?: string;
+  nullable?: boolean;
+  primaryKey?: boolean;
+  ordinalPosition?: number;
+  javaType?: string;
+  javaField?: string;
+  htmlType?: string;
+}
+
+/** 代码生成预览文件。 */
+export interface CodegenPreviewFile {
+  filePath: string;
+  code: string;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;

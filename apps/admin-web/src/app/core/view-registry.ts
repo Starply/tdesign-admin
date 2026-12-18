@@ -120,4 +120,56 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/infra/log/api-error-log-list.component').then(
       (m) => m.InfraApiErrorLogListComponent,
     ),
+  'infra/codegen/index': () =>
+    import('../pages/infra/codegen/codegen-list.component').then(
+      (m) => m.InfraCodegenListComponent,
+    ),
+  'infra/demo/demo01/index': () =>
+    import('../pages/infra/demo/demo01-list.component').then(
+      (m) => m.InfraDemo01ListComponent,
+    ),
+  'infra/demo/demo02/index': () =>
+    import('../pages/infra/demo/demo02-list.component').then(
+      (m) => m.InfraDemo02ListComponent,
+    ),
+  'infra/demo/demo03/normal/index': () =>
+    import('../pages/infra/demo/demo03-list.component').then(
+      (m) => m.InfraDemo03ListComponent,
+    ),
+  'infra/demo/demo03/inner/index': () =>
+    import('../pages/infra/demo/demo03-list.component').then(
+      (m) => m.InfraDemo03ListComponent,
+    ),
+  'infra/demo/demo03/erp/index': () =>
+    import('../pages/infra/demo/demo03-erp-list.component').then(
+      (m) => m.InfraDemo03ErpListComponent,
+    ),
+  'infra/build/index': () =>
+    import('../pages/infra/build/build.component').then(
+      (m) => m.InfraBuildComponent,
+    ),
+  'infra/swagger/index': () =>
+    import('../pages/infra/monitor/swagger.component').then(
+      (m) => m.InfraSwaggerComponent,
+    ),
+  'infra/druid/index': () =>
+    import('../pages/infra/monitor/druid.component').then(
+      (m) => m.InfraDruidComponent,
+    ),
+  'infra/server/index': () =>
+    import('../pages/infra/monitor/external-monitor.component').then(
+      (m) => m.InfraExternalMonitorComponent,
+    ),
+  'infra/skywalking/index': () =>
+    import('../pages/infra/monitor/external-monitor.component').then(
+      (m) => m.InfraExternalMonitorComponent,
+    ),
+  'infra/sse/index': () =>
+    import('../pages/infra/sse/sse.component').then(
+      (m) => m.InfraSseComponent,
+    ),
+  'infra/webSocket/index': () =>
+    import('../pages/infra/websocket/websocket.component').then(
+      (m) => m.InfraWebSocketComponent,
+    ),
 };
