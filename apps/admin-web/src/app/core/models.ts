@@ -471,6 +471,67 @@ export interface FileRow {
   createTime?: number;
 }
 
+/** 数据源配置行（对齐芋道 DataSourceConfigRespVO，id=0 为主数据源）。 */
+export interface DataSourceConfigRow {
+  id: number;
+  name: string;
+  url: string;
+  username: string;
+  password?: string;
+  createTime?: number;
+}
+
+/** API 访问日志行（对齐芋道 ApiAccessLogRespVO）。 */
+export interface ApiAccessLogRow {
+  id: number;
+  traceId?: string;
+  userId?: number;
+  userType?: number;
+  applicationName?: string;
+  requestMethod?: string;
+  requestUrl?: string;
+  requestParams?: string;
+  responseBody?: string;
+  userIp?: string;
+  userAgent?: string;
+  operateModule?: string;
+  operateName?: string;
+  operateType?: number;
+  beginTime?: number;
+  endTime?: number;
+  duration?: number;
+  resultCode?: number;
+  resultMsg?: string;
+  createTime?: number;
+}
+
+/** API 错误日志行（对齐芋道 ApiErrorLogRespVO）。 */
+export interface ApiErrorLogRow {
+  id: number;
+  traceId?: string;
+  userId?: number;
+  userType?: number;
+  applicationName?: string;
+  requestMethod?: string;
+  requestUrl?: string;
+  requestParams?: string;
+  userIp?: string;
+  userAgent?: string;
+  exceptionTime?: number;
+  exceptionName?: string;
+  exceptionMessage?: string;
+  exceptionRootCauseMessage?: string;
+  exceptionStackTrace?: string;
+  exceptionClassName?: string;
+  exceptionFileName?: string;
+  exceptionMethodName?: string;
+  exceptionLineNumber?: number;
+  processStatus?: number;
+  processTime?: number;
+  processUserId?: number;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;

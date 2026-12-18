@@ -108,4 +108,16 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/infra/file/file-list.component').then(
       (m) => m.InfraFileListComponent,
     ),
+  'infra/dataSourceConfig/index': () =>
+    import('../pages/infra/datasource/data-source-list.component').then(
+      (m) => m.InfraDataSourceListComponent,
+    ),
+  'infra/apiAccessLog/index': () =>
+    import('../pages/infra/log/api-access-log-list.component').then(
+      (m) => m.InfraApiAccessLogListComponent,
+    ),
+  'infra/apiErrorLog/index': () =>
+    import('../pages/infra/log/api-error-log-list.component').then(
+      (m) => m.InfraApiErrorLogListComponent,
+    ),
 };
