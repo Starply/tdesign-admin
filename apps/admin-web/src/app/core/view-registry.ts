@@ -32,4 +32,12 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/tenant-package/tenant-package-list.component').then(
       (m) => m.TenantPackageListComponent,
     ),
+  'system/operatelog/index': () =>
+    import('../pages/system/log/operate-log-list.component').then(
+      (m) => m.OperateLogListComponent,
+    ),
+  'system/loginlog/index': () =>
+    import('../pages/system/log/login-log-list.component').then(
+      (m) => m.LoginLogListComponent,
+    ),
 };

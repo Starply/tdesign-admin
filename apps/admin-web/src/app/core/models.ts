@@ -181,6 +181,39 @@ export interface NoticeRow {
   createTime?: number;
 }
 
+/** 操作日志列表行（对齐芋道 OperateLogRespVO）。 */
+export interface OperateLogRow {
+  id: number;
+  traceId?: string;
+  userId?: number;
+  userName?: string;
+  userType?: number;
+  type?: string;
+  subType?: string;
+  bizId?: number;
+  action?: string;
+  extra?: string;
+  requestMethod?: string;
+  requestUrl?: string;
+  userIp?: string;
+  userAgent?: string;
+  createTime?: number;
+}
+
+/** 登录日志列表行（对齐芋道 LoginLogRespVO）。 */
+export interface LoginLogRow {
+  id: number;
+  logType?: number;
+  traceId?: string;
+  userId?: number;
+  userType?: number;
+  username?: string;
+  result?: number;
+  userIp?: string;
+  userAgent?: string;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;
