@@ -214,6 +214,132 @@ export interface LoginLogRow {
   createTime?: number;
 }
 
+/** 短信渠道列表行（对齐芋道 SmsChannelRespVO）。 */
+export interface SmsChannelRow {
+  id: number;
+  signature: string;
+  code: string;
+  status: number;
+  remark?: string;
+  apiKey?: string;
+  apiSecret?: string;
+  callbackUrl?: string;
+  createTime?: number;
+}
+
+/** 短信模板列表行（对齐芋道 SmsTemplateRespVO）。 */
+export interface SmsTemplateRow {
+  id: number;
+  type: number;
+  status: number;
+  code: string;
+  name: string;
+  content: string;
+  params?: string[];
+  remark?: string;
+  apiTemplateId?: string;
+  channelId: number;
+  channelCode?: string;
+  createTime?: number;
+}
+
+/** 短信日志列表行（对齐芋道 SmsLogRespVO）。 */
+export interface SmsLogRow {
+  id: number;
+  channelId?: number;
+  channelCode?: string;
+  templateId?: number;
+  templateCode?: string;
+  templateType?: number;
+  templateContent?: string;
+  templateParams?: Record<string, unknown>;
+  apiTemplateId?: string;
+  mobile?: string;
+  sendStatus?: number;
+  sendTime?: number;
+  apiSendCode?: string;
+  apiSendMsg?: string;
+  apiRequestId?: string;
+  createTime?: number;
+}
+
+/** 邮箱账号列表行（对齐芋道 MailAccountRespVO）。 */
+export interface MailAccountRow {
+  id: number;
+  mail: string;
+  username: string;
+  password?: string;
+  host: string;
+  port: number;
+  sslEnable: boolean;
+  starttlsEnable?: boolean;
+  timeout?: number;
+  createTime?: number;
+}
+
+/** 邮件模板列表行（对齐芋道 MailTemplateRespVO）。 */
+export interface MailTemplateRow {
+  id: number;
+  name: string;
+  code: string;
+  accountId: number;
+  nickname?: string;
+  title?: string;
+  content?: string;
+  params?: string[];
+  status: number;
+  remark?: string;
+  createTime?: number;
+}
+
+/** 邮件记录列表行（对齐芋道 MailLogRespVO）。 */
+export interface MailLogRow {
+  id: number;
+  userId?: number;
+  userType?: number;
+  toMails?: string;
+  ccMails?: string;
+  bccMails?: string;
+  subject?: string;
+  content?: string;
+  templateId?: number;
+  templateCode?: string;
+  sendStatus?: number;
+  sendTime?: number;
+  sendMessageId?: string;
+  createTime?: number;
+}
+
+/** 站内信模板列表行（对齐芋道 NotifyTemplateRespVO）。 */
+export interface NotifyTemplateRow {
+  id: number;
+  name: string;
+  code: string;
+  nickname?: string;
+  content?: string;
+  type: number;
+  params?: string[];
+  status: number;
+  remark?: string;
+  createTime?: number;
+}
+
+/** 站内信消息列表行（对齐芋道 NotifyMessageRespVO）。 */
+export interface NotifyMessageRow {
+  id: number;
+  userId: number;
+  userType?: number;
+  templateId?: number;
+  templateCode?: string;
+  templateNickname?: string;
+  templateContent?: string;
+  templateType?: number;
+  templateParams?: Record<string, unknown>;
+  readStatus?: boolean;
+  readTime?: number;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;

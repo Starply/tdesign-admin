@@ -40,4 +40,36 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/log/login-log-list.component').then(
       (m) => m.LoginLogListComponent,
     ),
+  'system/sms/channel/index': () =>
+    import('../pages/system/sms/sms-channel-list.component').then(
+      (m) => m.SmsChannelListComponent,
+    ),
+  'system/sms/template/index': () =>
+    import('../pages/system/sms/sms-template-list.component').then(
+      (m) => m.SmsTemplateListComponent,
+    ),
+  'system/sms/log/index': () =>
+    import('../pages/system/sms/sms-log-list.component').then(
+      (m) => m.SmsLogListComponent,
+    ),
+  'system/mail/account/index': () =>
+    import('../pages/system/mail/mail-account-list.component').then(
+      (m) => m.MailAccountListComponent,
+    ),
+  'system/mail/template/index': () =>
+    import('../pages/system/mail/mail-template-list.component').then(
+      (m) => m.MailTemplateListComponent,
+    ),
+  'system/mail/log/index': () =>
+    import('../pages/system/mail/mail-log-list.component').then(
+      (m) => m.MailLogListComponent,
+    ),
+  'system/notify/template/index': () =>
+    import('../pages/system/notify/notify-template-list.component').then(
+      (m) => m.NotifyTemplateListComponent,
+    ),
+  'system/notify/message/index': () =>
+    import('../pages/system/notify/notify-message-list.component').then(
+      (m) => m.NotifyMessageListComponent,
+    ),
 };
