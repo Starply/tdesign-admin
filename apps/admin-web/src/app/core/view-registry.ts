@@ -72,4 +72,12 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/notify/notify-message-list.component').then(
       (m) => m.NotifyMessageListComponent,
     ),
+  'system/oauth2/client/index': () =>
+    import('../pages/system/oauth2/oauth2-client-list.component').then(
+      (m) => m.OAuth2ClientListComponent,
+    ),
+  'system/oauth2/token/index': () =>
+    import('../pages/system/oauth2/oauth2-token-list.component').then(
+      (m) => m.OAuth2TokenListComponent,
+    ),
 };

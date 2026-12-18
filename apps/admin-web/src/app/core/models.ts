@@ -340,6 +340,39 @@ export interface NotifyMessageRow {
   createTime?: number;
 }
 
+/** OAuth2 应用列表行（对齐芋道 OAuth2ClientRespVO）。 */
+export interface OAuth2ClientRow {
+  id: number;
+  clientId: string;
+  secret: string;
+  name: string;
+  logo?: string;
+  description?: string;
+  status: number;
+  accessTokenValiditySeconds: number;
+  refreshTokenValiditySeconds: number;
+  redirectUris?: string[];
+  authorizedGrantTypes?: string[];
+  scopes?: string[];
+  autoApproveScopes?: string[];
+  authorities?: string[];
+  resourceIds?: string[];
+  createTime?: number;
+}
+
+/** OAuth2 令牌列表行（对齐芋道 OAuth2AccessTokenRespVO）。 */
+export interface OAuth2TokenRow {
+  id: number;
+  accessToken: string;
+  refreshToken?: string;
+  userId?: number;
+  userType?: number;
+  clientId?: string;
+  scopes?: string[];
+  expiresTime?: number;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;
