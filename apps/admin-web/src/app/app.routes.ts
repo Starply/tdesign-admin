@@ -59,6 +59,15 @@ export function buildRoutes(menus: MenuNode[]): Routes {
       children: [
         { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
         dashboardRoute,
+        // 后端菜单未单列的任务日志页，由定时任务页跳转进入。
+        {
+          path: 'infra/job-log',
+          loadComponent: () =>
+            import('./pages/infra/job/job-log-list.component').then(
+              (m) => m.InfraJobLogListComponent,
+            ),
+          data: { title: '任务日志' },
+        },
         ...viewRoutes,
         {
           path: '**',

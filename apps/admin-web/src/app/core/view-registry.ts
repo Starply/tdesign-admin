@@ -92,4 +92,20 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/area/area-list.component').then(
       (m) => m.AreaListComponent,
     ),
+  'infra/config/index': () =>
+    import('../pages/infra/config/config-list.component').then(
+      (m) => m.InfraConfigListComponent,
+    ),
+  'infra/job/index': () =>
+    import('../pages/infra/job/job-list.component').then(
+      (m) => m.InfraJobListComponent,
+    ),
+  'infra/fileConfig/index': () =>
+    import('../pages/infra/file/file-config-list.component').then(
+      (m) => m.InfraFileConfigListComponent,
+    ),
+  'infra/file/index': () =>
+    import('../pages/infra/file/file-list.component').then(
+      (m) => m.InfraFileListComponent,
+    ),
 };

@@ -406,6 +406,71 @@ export interface AreaNode {
   children?: AreaNode[];
 }
 
+/** 配置管理行（对齐芋道 ConfigRespVO）。 */
+export interface ConfigRow {
+  id: number;
+  category: string;
+  name: string;
+  key: string;
+  value: string;
+  type: number;
+  visible: boolean;
+  remark?: string;
+  createTime?: number;
+}
+
+/** 定时任务列表行（对齐芋道 JobRespVO）。 */
+export interface JobRow {
+  id: number;
+  name: string;
+  status: number;
+  handlerName: string;
+  handlerParam?: string | null;
+  cronExpression: string;
+  retryCount: number;
+  retryInterval: number;
+  monitorTimeout: number;
+  createTime?: number;
+}
+
+/** 定时任务日志行（对齐芋道 JobLogRespVO）。 */
+export interface JobLogRow {
+  id: number;
+  jobId: number;
+  handlerName?: string;
+  handlerParam?: string;
+  cronExpression?: string;
+  executeIndex?: number;
+  beginTime?: number;
+  endTime?: number;
+  duration?: number;
+  result?: string;
+  createTime?: number;
+}
+
+/** 文件配置行（对齐芋道 FileConfigRespVO）。 */
+export interface FileConfigRow {
+  id: number;
+  name: string;
+  storage: number;
+  master: boolean;
+  config?: Record<string, unknown>;
+  remark?: string;
+  createTime?: number;
+}
+
+/** 文件列表行（对齐芋道 FileRespVO，主键为雪花 ID 字符串）。 */
+export interface FileRow {
+  id: string;
+  configId?: number;
+  name: string;
+  path: string;
+  url: string;
+  size?: number;
+  type?: string;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;
