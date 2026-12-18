@@ -80,4 +80,12 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/system/oauth2/oauth2-token-list.component').then(
       (m) => m.OAuth2TokenListComponent,
     ),
+  'system/social/client/index.vue': () =>
+    import('../pages/system/social/social-client-list.component').then(
+      (m) => m.SocialClientListComponent,
+    ),
+  'system/social/user/index.vue': () =>
+    import('../pages/system/social/social-user-list.component').then(
+      (m) => m.SocialUserListComponent,
+    ),
 };

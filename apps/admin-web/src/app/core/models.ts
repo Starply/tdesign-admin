@@ -373,6 +373,32 @@ export interface OAuth2TokenRow {
   createTime?: number;
 }
 
+/** 三方应用列表行（对齐芋道 SocialClientRespVO）。 */
+export interface SocialClientRow {
+  id: number;
+  name: string;
+  socialType: number;
+  userType: number;
+  clientId: string;
+  clientSecret: string;
+  agentId?: string;
+  status: number;
+  createTime?: number;
+}
+
+/** 三方用户列表行（对齐芋道 SocialUserRespVO）。 */
+export interface SocialUserRow {
+  id: number;
+  userId?: number;
+  userType?: number;
+  nickname?: string;
+  avatar?: string;
+  socialType?: number;
+  openid?: string;
+  unionid?: string;
+  createTime?: number;
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;
