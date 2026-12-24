@@ -1,11 +1,42 @@
+/* 设计令牌：亮/暗色由 :root[theme-mode] 切换，紧凑密度由 :root[data-density] 切换。 */
+:root {
+  --app-brand: #0052d9;
+  --app-bg: #f5f7fa;
+  --app-card-bg: #fff;
+  --app-card-border: #e7e9eb;
+  --app-text: #1f2329;
+  --app-text-secondary: #646a73;
+  --app-text-placeholder: #8f959e;
+  --app-sidebar-bg: #001529;
+  --app-radius: 8px;
+  --app-gap: 16px;
+  --app-card-padding: 20px;
+}
+
+:root[theme-mode='dark'] {
+  --app-bg: #0f1318;
+  --app-card-bg: #1a1e24;
+  --app-card-border: #2b3038;
+  --app-text: #e7e9eb;
+  --app-text-secondary: #a1a7ae;
+  --app-text-placeholder: #7b828a;
+  --app-sidebar-bg: #0a0d11;
+}
+
+:root[data-density='compact'] {
+  --app-gap: 10px;
+  --app-card-padding: 12px;
+}
+
 html,
 body {
   height: 100%;
   margin: 0;
   font-family:
     'PingFang SC', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
-  background: #f5f7fa;
-  color: #1f2329;
+  background: var(--app-bg);
+  color: var(--app-text);
+  transition: background 0.2s, color 0.2s;
 }
 
 * {
@@ -15,7 +46,7 @@ body {
 .page {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--app-gap);
 }
 
 .page-header {
@@ -33,7 +64,7 @@ body {
 
 .page-subtitle {
   margin: 4px 0 0;
-  color: #646a73;
+  color: var(--app-text-secondary);
   font-size: 13px;
 }
 
@@ -51,18 +82,18 @@ body {
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
+  gap: var(--app-gap);
 }
 
 .stat-card {
-  padding: 20px;
-  border: 1px solid #e7e9eb;
-  border-radius: 8px;
-  background: #fff;
+  padding: var(--app-card-padding);
+  border: 1px solid var(--app-card-border);
+  border-radius: var(--app-radius);
+  background: var(--app-card-bg);
 }
 
 .stat-card__label {
-  color: #646a73;
+  color: var(--app-text-secondary);
   font-size: 13px;
 }
 
@@ -89,14 +120,14 @@ t-table table {
   justify-content: center;
   background:
     radial-gradient(circle at 20% 20%, #d9e8ff 0, transparent 45%),
-    radial-gradient(circle at 80% 80%, #dff5ea 0, transparent 40%), #f5f7fa;
+    radial-gradient(circle at 80% 80%, #dff5ea 0, transparent 40%), var(--app-bg);
 }
 
 .login-card {
   width: 400px;
   padding: 36px 32px 28px;
   border-radius: 12px;
-  background: #fff;
+  background: var(--app-card-bg);
   box-shadow: 0 12px 40px rgb(31 35 41 / 12%);
 }
 
@@ -108,7 +139,7 @@ t-table table {
 
 .login-desc {
   margin: 0 0 24px;
-  color: #646a73;
+  color: var(--app-text-secondary);
   font-size: 13px;
   line-height: 1.6;
 }
@@ -117,8 +148,8 @@ t-table table {
   margin-top: 16px;
   padding: 10px 12px;
   border-radius: 6px;
-  background: #f5f7fa;
-  color: #646a73;
+  background: var(--app-bg);
+  color: var(--app-text-secondary);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -127,6 +158,6 @@ t-table table {
   display: flex;
   justify-content: space-between;
   margin-top: 16px;
-  color: #8f959e;
+  color: var(--app-text-placeholder);
   font-size: 12px;
 }

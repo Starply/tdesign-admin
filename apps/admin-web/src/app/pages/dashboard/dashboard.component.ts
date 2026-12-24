@@ -95,7 +95,7 @@ interface StatItem {
     `
       .unit {
         margin-left: 4px;
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 13px;
       }
 
@@ -139,7 +139,7 @@ interface StatItem {
 
       .todo__item span {
         width: 150px;
-        color: #646a73;
+        color: var(--app-text-secondary);
       }
 
       .todo__value {

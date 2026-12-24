@@ -258,7 +258,7 @@ const EMPTY_GRADE: Demo03GradeRow = { name: '', teacher: '' };
 
       .empty {
         margin: 0;
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 12px;
       }
     `,

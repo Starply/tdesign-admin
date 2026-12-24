@@ -181,7 +181,7 @@ import { ApiResult, RedisMonitorInfo } from '../../../core/models';
         padding: 12px;
         overflow: auto;
         border-radius: 6px;
-        background: #f5f7fa;
+        background: var(--app-bg);
         font-size: 12px;
         line-height: 1.6;
         white-space: pre-wrap;

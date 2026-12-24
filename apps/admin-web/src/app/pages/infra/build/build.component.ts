@@ -175,7 +175,7 @@ const TYPE_LABELS: Record<FieldType, string> = {
       .field__type {
         width: 80px;
         flex: none;
-        color: #646a73;
+        color: var(--app-text-secondary);
         font-size: 12px;
       }
 
@@ -193,7 +193,7 @@ const TYPE_LABELS: Record<FieldType, string> = {
       .preview-row__label {
         width: 120px;
         flex: none;
-        color: #646a73;
+        color: var(--app-text-secondary);
         font-size: 13px;
       }
 
@@ -203,14 +203,14 @@ const TYPE_LABELS: Record<FieldType, string> = {
         padding: 12px;
         overflow: auto;
         border-radius: 6px;
-        background: #f5f7fa;
+        background: var(--app-bg);
         font-size: 12px;
         line-height: 1.6;
       }
 
       .hint {
         margin: 0;
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 12px;
       }
     `,

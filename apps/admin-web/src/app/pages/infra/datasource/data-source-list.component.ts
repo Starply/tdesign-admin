@@ -174,7 +174,7 @@ const EMPTY_FORM: DataSourceForm = {
     `
       .tip {
         margin: 8px 0 0;
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 12px;
       }
     `,

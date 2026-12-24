@@ -162,7 +162,7 @@ import { ApiAccessLogRow, ApiResult, PageResult } from '../../../core/models';
         padding: 12px;
         overflow: auto;
         border-radius: 6px;
-        background: #f5f7fa;
+        background: var(--app-bg);
         font-size: 12px;
         white-space: pre-wrap;
         word-break: break-all;

@@ -222,7 +222,7 @@ const DB_DATASOURCE_ID = 0;
   styles: [
     `
       .sub {
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 12px;
       }
 
@@ -244,7 +244,7 @@ const DB_DATASOURCE_ID = 0;
         padding: 16px;
         overflow: auto;
         border-radius: 6px;
-        background: #f5f7fa;
+        background: var(--app-bg);
         font-size: 12px;
         line-height: 1.6;
         white-space: pre-wrap;

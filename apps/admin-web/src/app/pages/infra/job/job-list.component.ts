@@ -241,7 +241,7 @@ const EMPTY_FORM: JobForm = {
     `
       .hint {
         margin-top: 4px;
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 12px;
       }
     `,

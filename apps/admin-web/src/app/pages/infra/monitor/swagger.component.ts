@@ -36,7 +36,7 @@ import { environment } from '../../../../environments/environment';
         min-height: 560px;
         border: 0;
         border-radius: 8px;
-        background: #fff;
+        background: var(--app-card-bg);
       }
 
       .link {

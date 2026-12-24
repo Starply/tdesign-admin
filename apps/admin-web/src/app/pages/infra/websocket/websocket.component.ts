@@ -83,7 +83,7 @@ interface WsMessage {
     `
       .hint {
         margin: 8px 0 0;
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 12px;
         word-break: break-all;
       }
@@ -102,11 +102,11 @@ interface WsMessage {
       }
 
       .message--system {
-        color: #8f959e;
+        color: var(--app-text-placeholder);
       }
 
       .message__time {
-        color: #8f959e;
+        color: var(--app-text-placeholder);
       }
 
       .message__text {

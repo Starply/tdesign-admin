@@ -57,7 +57,7 @@ import { environment } from '../../../../environments/environment';
         min-height: 560px;
         border: 0;
         border-radius: 8px;
-        background: #fff;
+        background: var(--app-card-bg);
       }
 
       .link {
@@ -72,7 +72,7 @@ import { environment } from '../../../../environments/environment';
 
       .empty-desc {
         margin: 0 0 6px;
-        color: #646a73;
+        color: var(--app-text-secondary);
         font-size: 13px;
         line-height: 1.8;
       }
@@ -80,7 +80,7 @@ import { environment } from '../../../../environments/environment';
       code {
         padding: 2px 6px;
         border-radius: 4px;
-        background: #f5f7fa;
+        background: var(--app-bg);
         font-size: 12px;
       }
     `,

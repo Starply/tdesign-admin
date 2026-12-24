@@ -146,7 +146,7 @@ interface SseMessage {
   styles: [
     `
       .notice {
-        color: #646a73;
+        color: var(--app-text-secondary);
         font-size: 13px;
         line-height: 1.8;
       }
@@ -158,7 +158,7 @@ interface SseMessage {
 
       .hint {
         margin: 8px 0 0;
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 12px;
       }
 
@@ -171,7 +171,7 @@ interface SseMessage {
       }
 
       .message__time {
-        color: #8f959e;
+        color: var(--app-text-placeholder);
       }
 
       .message__text {
@@ -181,7 +181,7 @@ interface SseMessage {
       code {
         padding: 2px 6px;
         border-radius: 4px;
-        background: #f5f7fa;
+        background: var(--app-bg);
       }
     `,
   ],

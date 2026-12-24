@@ -20,7 +20,12 @@ import {
   TLayout,
   TMenu,
   TSubmenu,
+  TSelect,
   TTag,
+} from '@tdesign-ng/components';
+import type {
+  SelectMultipleValue,
+  SelectSingleValue,
 } from '@tdesign-ng/components';
 import { TIcon, TD_ICON_NAMES } from '@tdesign-ng/icons';
 
@@ -28,6 +33,7 @@ import { AuthService } from '../core/auth.service';
 import { MenuNode } from '../core/models';
 import { TabsReuseStrategy } from '../core/tabs-reuse.strategy';
 import { TabsService } from '../core/tabs.service';
+import { ThemeService } from '../core/theme.service';
 
 /** 隐藏菜单（visible=false）连同其子菜单一起不展示。 */
 function visibleMenus(menus: MenuNode[]): MenuNode[] {
@@ -50,6 +56,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
     TContent,
     TIcon,
     TTag,
+    TSelect,
     TAvatar,
     TButton,
   ],
@@ -119,6 +126,18 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
             }
           </nav>
           <div class="topbar__right">
+            <t-select
+              class="theme-select"
+              [options]="brandOptions"
+              [value]="brand()"
+              (valueChange)="setBrand($event)"
+            />
+            <t-button variant="text" theme="default" (click)="toggleDark()">
+              {{ dark() ? '亮色' : '暗色' }}
+            </t-button>
+            <t-button variant="text" theme="default" (click)="toggleCompact()">
+              {{ compact() ? '标准' : '紧凑' }}
+            </t-button>
             <t-tag theme="success" variant="light">真实后端</t-tag>
             <t-avatar shape="circle" [content]="avatarText()" />
             <span class="topbar__user">{{ user()?.nickname }}</span>
@@ -174,7 +193,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
       .sidebar {
         display: flex;
         flex-direction: column;
-        background: #001529;
+        background: var(--app-sidebar-bg);
       }
 
       .brand {
@@ -192,7 +211,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         align-items: center;
         justify-content: center;
         border-radius: 8px;
-        background: linear-gradient(135deg, #0052d9, #00a870);
+        background: var(--app-brand);
         font-weight: 700;
       }
 
@@ -241,7 +260,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
 
       .side-menu__item--active,
       .side-menu__item--active:hover {
-        background: #0052d9;
+        background: var(--app-brand);
         color: #fff;
       }
 
@@ -263,20 +282,20 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         align-items: center;
         justify-content: space-between;
         padding: 0 24px;
-        border-bottom: 1px solid #e7e9eb;
-        background: #fff;
+        border-bottom: 1px solid var(--app-card-border);
+        background: var(--app-card-bg);
       }
 
       .topbar__crumb {
         display: flex;
         align-items: center;
-        color: #646a73;
+        color: var(--app-text-secondary);
         font-size: 13px;
       }
 
       .crumb__sep {
         margin: 0 6px;
-        color: #c5c8cc;
+        color: var(--app-text-placeholder);
       }
 
       .tabbar {
@@ -287,8 +306,8 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         gap: 6px;
         overflow-x: auto;
         padding: 0 16px;
-        border-bottom: 1px solid #e7e9eb;
-        background: #fff;
+        border-bottom: 1px solid var(--app-card-border);
+        background: var(--app-card-bg);
       }
 
       .tab {
@@ -297,10 +316,10 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         align-items: center;
         gap: 6px;
         padding: 0 10px;
-        border: 1px solid #e7e9eb;
+        border: 1px solid var(--app-card-border);
         border-radius: 4px;
-        background: #f5f7fa;
-        color: #4b5563;
+        background: var(--app-bg);
+        color: var(--app-text-secondary);
         font-size: 13px;
         cursor: pointer;
         white-space: nowrap;
@@ -308,19 +327,19 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
       }
 
       .tab:hover {
-        color: #0052d9;
+        color: var(--app-brand);
       }
 
       .tab--active,
       .tab--active:hover {
-        border-color: #0052d9;
-        background: #e8f0fe;
-        color: #0052d9;
+        border-color: var(--app-brand);
+        background: color-mix(in srgb, var(--app-brand) 12%, var(--app-card-bg));
+        color: var(--app-brand);
         font-weight: 500;
       }
 
       .tab__close {
-        color: #8f959e;
+        color: var(--app-text-placeholder);
         font-size: 13px;
         line-height: 1;
       }
@@ -335,6 +354,10 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         gap: 12px;
       }
 
+      .theme-select {
+        width: 118px;
+      }
+
       .topbar__user {
         font-size: 13px;
       }
@@ -342,7 +365,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
       .content {
         flex: 1;
         padding: 24px;
-        background: #f5f7fa;
+        background: var(--app-bg);
       }
 
       .app-footer {
@@ -352,9 +375,9 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         align-items: center;
         justify-content: center;
         gap: 12px;
-        border-top: 1px solid #e7e9eb;
-        background: #fff;
-        color: #8f959e;
+        border-top: 1px solid var(--app-card-border);
+        background: var(--app-card-bg);
+        color: var(--app-text-placeholder);
         font-size: 12px;
       }
     `,
@@ -365,12 +388,17 @@ export class AdminLayoutComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tabsService = inject(TabsService);
+  private readonly theme = inject(ThemeService);
   private readonly reuse = inject(RouteReuseStrategy) as TabsReuseStrategy;
 
   readonly menus = computed(() => visibleMenus(this.auth.menus()));
   readonly user = this.auth.user;
   readonly tabs = this.tabsService.tabs;
   readonly activePath = this.tabsService.activePath;
+  readonly dark = this.theme.dark;
+  readonly compact = this.theme.compact;
+  readonly brand = this.theme.brand;
+  readonly brandOptions = this.theme.brandOptions;
   readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
   readonly avatarText = computed(() => this.user()?.nickname?.slice(0, 1) ?? 'U');
   /** 当前页面在后端菜单树中的完整路径，作为顶栏面包屑。 */
@@ -450,6 +478,19 @@ export class AdminLayoutComponent {
   /** 后端图标可能是 Element Plus 名称，未收录时退回 TDesign 通用图标。 */
   iconName(icon?: string): string {
     return icon && TD_ICON_NAMES.includes(icon) ? icon : 'menu';
+  }
+
+  toggleDark(): void {
+    this.theme.toggleDark();
+  }
+
+  toggleCompact(): void {
+    this.theme.toggleCompact();
+  }
+
+  setBrand(value: SelectSingleValue | SelectMultipleValue): void {
+    const single = Array.isArray(value) ? value[0] : value;
+    if (typeof single === 'string') this.theme.setBrand(single);
   }
 
   selectTab(path: string): void {
