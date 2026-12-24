@@ -120,7 +120,7 @@ const EMPTY_FORM: SocialClientForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          maxHeight="calc(100vh - 400px)"
+          height="calc(100vh - 380px)"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
