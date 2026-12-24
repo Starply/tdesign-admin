@@ -1,21 +1,12 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TSwitch,
   TTable,
@@ -23,15 +14,10 @@ import {
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  SwitchValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, ConfigRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ConfigRow } from '../../../core/models';
 
 interface ConfigForm {
   category: string;
@@ -112,7 +98,7 @@ const EMPTY_FORM: ConfigForm = {
             clearable
             [options]="typeOptions"
             [value]="queryType()"
-            (valueChange)="onQueryTypeChange($event)"
+            (valueChange)="queryType.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -123,7 +109,7 @@ const EMPTY_FORM: ConfigForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 380px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -199,11 +185,14 @@ const EMPTY_FORM: ConfigForm = {
           <t-select
             [options]="typeOptions"
             [value]="form().type"
-            (valueChange)="onFormTypeChange($event)"
+            (valueChange)="patchForm('type', asNumber($event) ?? 2)"
           />
         </t-form-item>
         <t-form-item label="是否可见" name="visible">
-          <t-switch [value]="form().visible" (valueChange)="onVisibleChange($event)" />
+          <t-switch
+            [value]="form().visible"
+            (valueChange)="patchForm('visible', $event === true)"
+          />
         </t-form-item>
         <t-form-item label="备注" name="remark">
           <t-textarea
@@ -228,39 +217,19 @@ const EMPTY_FORM: ConfigForm = {
     </t-dialog>
   `,
 })
-export class InfraConfigListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<ConfigRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class InfraConfigListComponent extends CrudPage<ConfigRow, ConfigForm> {
+  protected readonly pageUrl = '/admin-api/infra/config/page';
+  protected readonly entityName = '参数';
 
   readonly queryCategory = signal('');
   readonly queryName = signal('');
   readonly queryKey = signal('');
   readonly queryType = signal<number | null>(null);
 
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<ConfigRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<ConfigForm>({ ...EMPTY_FORM });
-
   readonly typeOptions = [
     { label: '系统内置', value: 1 },
     { label: '自定义', value: 2 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'category', title: '参数分类', width: 130 },
@@ -274,81 +243,21 @@ export class InfraConfigListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 130, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): ConfigForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<ConfigRow>>>('/admin-api/infra/config/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            category: this.queryCategory().trim(),
-            name: this.queryName().trim(),
-            key: this.queryKey().trim(),
-            ...(this.queryType() == null ? {} : { type: this.queryType()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载配置失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      category: this.queryCategory().trim(),
+      name: this.queryName().trim(),
+      key: this.queryKey().trim(),
+      type: this.queryType(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
-    this.queryCategory.set('');
-    this.queryName.set('');
-    this.queryKey.set('');
-    this.queryType.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  typeLabel(type: number): string {
-    return this.typeOptions.find((item) => item.value === type)?.label ?? String(type ?? '-');
-  }
-
-  onQueryTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryType.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onFormTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('type', single == null || single === '' ? 2 : Number(single));
-  }
-
-  onVisibleChange(value: SwitchValue): void {
-    this.patchForm('visible', value === true);
-  }
-
-  patchForm<K extends keyof ConfigForm>(key: K, value: ConfigForm[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  edit(row: ConfigRow): void {
-    this.editingId.set(row.id);
-    this.form.set({
+  toForm(row: ConfigRow): ConfigForm {
+    return {
       category: row.category ?? '',
       name: row.name ?? '',
       key: row.key ?? '',
@@ -356,82 +265,38 @@ export class InfraConfigListComponent implements OnInit {
       type: row.type ?? 2,
       visible: row.visible ?? true,
       remark: row.remark ?? '',
-    });
-    this.dialogVisible.set(true);
+    };
   }
 
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim() || !form.key.trim()) {
-      this.message.warning('参数名称与参数键名不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const payload = {
-        category: form.category.trim() || 'biz',
-        name: form.name.trim(),
-        key: form.key.trim(),
-        value: form.value,
-        type: form.type,
-        visible: form.visible,
-        remark: form.remark.trim(),
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>('/admin-api/infra/config/update', payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>('/admin-api/infra/config/create', payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '参数已更新' : '参数已创建');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存配置失败');
-    } finally {
-      this.saving.set(false);
-    }
+  protected override toPayload(form: ConfigForm): Record<string, unknown> {
+    return {
+      category: form.category.trim() || 'biz',
+      name: form.name.trim(),
+      key: form.key.trim(),
+      value: form.value,
+      type: form.type,
+      visible: form.visible,
+      remark: form.remark.trim(),
+    };
   }
 
-  askDelete(row: ConfigRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
+  protected override validateForm(form: ConfigForm): string | null {
+    return form.name.trim() && form.key.trim() ? null : '参数名称与参数键名不能为空';
   }
 
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/config/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('参数已删除');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除配置失败');
-    }
+  protected override resetQuery(): void {
+    this.queryCategory.set('');
+    this.queryName.set('');
+    this.queryKey.set('');
+    this.queryType.set(null);
   }
 
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
+  /** 后端未提供 /get 详情接口，列表行即完整数据。 */
+  protected override fetchDetail(row: ConfigRow): Promise<ConfigRow> {
+    return Promise.resolve(row);
   }
 
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
+  typeLabel(type: number): string {
+    return this.typeOptions.find((item) => item.value === type)?.label ?? String(type ?? '-');
   }
 }

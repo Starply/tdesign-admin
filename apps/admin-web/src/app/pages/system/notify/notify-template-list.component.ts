@@ -1,35 +1,22 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, NotifyTemplateRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { NotifyTemplateRow } from '../../../core/models';
 
 interface NotifyTemplateForm {
   name: string;
@@ -104,7 +91,7 @@ const EMPTY_FORM: NotifyTemplateForm = {
             clearable
             [options]="typeOptions"
             [value]="queryType()"
-            (valueChange)="onQueryTypeChange($event)"
+            (valueChange)="queryType.set(asNumber($event))"
           />
           <t-select
             style="width: 130px;"
@@ -112,7 +99,7 @@ const EMPTY_FORM: NotifyTemplateForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -123,7 +110,7 @@ const EMPTY_FORM: NotifyTemplateForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 380px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -189,7 +176,7 @@ const EMPTY_FORM: NotifyTemplateForm = {
           <t-select
             [options]="typeOptions"
             [value]="form().type"
-            (valueChange)="onFormTypeChange($event)"
+            (valueChange)="patchForm('type', asNumber($event) ?? 1)"
           />
         </t-form-item>
         <t-form-item label="模板内容" name="content">
@@ -212,7 +199,7 @@ const EMPTY_FORM: NotifyTemplateForm = {
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -238,27 +225,17 @@ const EMPTY_FORM: NotifyTemplateForm = {
     </t-dialog>
   `,
 })
-export class NotifyTemplateListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<NotifyTemplateRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class NotifyTemplateListComponent extends CrudPage<
+  NotifyTemplateRow,
+  NotifyTemplateForm
+> {
+  protected readonly pageUrl = '/admin-api/system/notify-template/page';
+  protected readonly entityName = '站内信模板';
 
   readonly queryCode = signal('');
   readonly queryName = signal('');
   readonly queryType = signal<number | null>(null);
   readonly queryStatus = signal<number | null>(null);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<NotifyTemplateRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<NotifyTemplateForm>({ ...EMPTY_FORM });
 
   readonly typeOptions = [
     { label: '通知', value: 1 },
@@ -270,13 +247,6 @@ export class NotifyTemplateListComponent implements OnInit {
     { label: '禁用', value: 1 },
   ];
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'code', title: '模板编码', width: 200 },
     { colKey: 'name', title: '模板名称', width: 200 },
@@ -287,200 +257,60 @@ export class NotifyTemplateListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): NotifyTemplateForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<NotifyTemplateRow>>>(
-          '/admin-api/system/notify-template/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              code: this.queryCode().trim(),
-              name: this.queryName().trim(),
-              ...(this.queryType() == null ? {} : { type: this.queryType()! }),
-              ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载站内信模板失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      code: this.queryCode().trim(),
+      name: this.queryName().trim(),
+      type: this.queryType(),
+      status: this.queryStatus(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  toForm(template: NotifyTemplateRow): NotifyTemplateForm {
+    return {
+      name: template.name,
+      code: template.code,
+      nickname: template.nickname ?? '',
+      content: template.content ?? '',
+      type: template.type,
+      paramsText: (template.params ?? []).join(','),
+      status: template.status,
+      remark: template.remark ?? '',
+    };
   }
 
-  reset(): void {
+  protected override toPayload(form: NotifyTemplateForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      code: form.code.trim(),
+      nickname: form.nickname.trim() || undefined,
+      content: form.content,
+      type: form.type,
+      params: form.paramsText
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+      status: form.status,
+      remark: form.remark.trim() || undefined,
+    };
+  }
+
+  protected override validateForm(form: NotifyTemplateForm): string | null {
+    return form.code.trim() && form.name.trim() ? null : '模板编码和名称不能为空';
+  }
+
+  protected override resetQuery(): void {
     this.queryCode.set('');
     this.queryName.set('');
     this.queryType.set(null);
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
   typeLabel(type: number): string {
     return this.typeOptions.find((item) => item.value === type)?.label ?? String(type ?? '-');
-  }
-
-  onQueryTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryType.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onFormTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('type', Number(single));
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: NotifyTemplateRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<NotifyTemplateRow>>(
-          '/admin-api/system/notify-template/get',
-          { params: { id: row.id } },
-        ),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取模板失败');
-      const template = result.data;
-      this.editingId.set(template.id);
-      this.form.set({
-        name: template.name,
-        code: template.code,
-        nickname: template.nickname ?? '',
-        content: template.content ?? '',
-        type: template.type,
-        paramsText: (template.params ?? []).join(','),
-        status: template.status,
-        remark: template.remark ?? '',
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取模板失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.code.trim() || !form.name.trim()) {
-      this.message.warning('模板编码和名称不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const params = form.paramsText
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
-      const body = {
-        id: this.editingId() ?? undefined,
-        name: form.name.trim(),
-        code: form.code.trim(),
-        nickname: form.nickname.trim() || undefined,
-        content: form.content,
-        type: form.type,
-        params,
-        status: form.status,
-        remark: form.remark.trim() || undefined,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/notify-template/update'
-            : '/admin-api/system/notify-template/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新模板' : '已新增模板');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: NotifyTemplateRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/notify-template/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除模板');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  patchForm<K extends keyof NotifyTemplateForm>(
-    key: K,
-    value: NotifyTemplateForm[K],
-  ): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }
