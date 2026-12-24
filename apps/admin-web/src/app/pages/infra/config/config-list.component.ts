@@ -17,6 +17,7 @@ import {
 import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
+import { HasPermDirective } from '../../../core/has-permission.directive';
 import { ConfigRow } from '../../../core/models';
 
 interface ConfigForm {
@@ -55,6 +56,7 @@ const EMPTY_FORM: ConfigForm = {
     TSelect,
     TSwitch,
     TTextarea,
+    HasPermDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -66,7 +68,13 @@ const EMPTY_FORM: ConfigForm = {
             真实后端 /infra/config 接口，维护参数配置（分类 / 键名 / 键值）。
           </p>
         </div>
-        <t-button theme="primary" (click)="openCreate()">新增参数</t-button>
+        <t-button
+          *hasPerm="'infra:config:create'"
+          theme="primary"
+          (click)="openCreate()"
+        >
+          新增参数
+        </t-button>
       </div>
 
       <div class="stat-card">
@@ -132,8 +140,22 @@ const EMPTY_FORM: ConfigForm = {
             {{ row.createTime | date: 'yyyy-MM-dd HH:mm:ss' }}
           </ng-template>
           <ng-template tTableCell="op" let-row>
-            <t-button variant="text" theme="primary" (click)="edit(row)">编辑</t-button>
-            <t-button variant="text" theme="danger" (click)="askDelete(row)">删除</t-button>
+            <t-button
+              *hasPerm="'infra:config:update'"
+              variant="text"
+              theme="primary"
+              (click)="edit(row)"
+            >
+              编辑
+            </t-button>
+            <t-button
+              *hasPerm="'infra:config:delete'"
+              variant="text"
+              theme="danger"
+              (click)="askDelete(row)"
+            >
+              删除
+            </t-button>
           </ng-template>
         </t-table>
       </div>

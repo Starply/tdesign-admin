@@ -13,10 +13,17 @@ import {
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type { TableColumn } from '@tdesign-ng/components';
+import type {
+  SelectMultipleValue,
+  SelectSingleValue,
+  TableColumn,
+} from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
+import { HasPermDirective } from '../../../core/has-permission.directive';
 import { NotifyTemplateRow } from '../../../core/models';
+import { DictLabelPipe } from '../../../shared/dict-label.pipe';
+import { DictSelectComponent } from '../../../shared/dict-select.component';
 
 interface NotifyTemplateForm {
   name: string;
@@ -55,6 +62,9 @@ const EMPTY_FORM: NotifyTemplateForm = {
     TInput,
     TSelect,
     TTextarea,
+    HasPermDirective,
+    DictLabelPipe,
+    DictSelectComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -66,7 +76,13 @@ const EMPTY_FORM: NotifyTemplateForm = {
             真实后端 /system/notify-template 接口，维护站内信模板。
           </p>
         </div>
-        <t-button theme="primary" (click)="openCreate()">新增模板</t-button>
+        <t-button
+          *hasPerm="'system:notify-template:create'"
+          theme="primary"
+          (click)="openCreate()"
+        >
+          新增模板
+        </t-button>
       </div>
 
       <div class="stat-card">
@@ -85,13 +101,13 @@ const EMPTY_FORM: NotifyTemplateForm = {
             (ngModelChange)="queryName.set($event)"
             (enter)="search()"
           />
-          <t-select
-            style="width: 130px;"
+          <app-dict-select
+            style="width: 150px;"
             placeholder="类型"
-            clearable
-            [options]="typeOptions"
-            [value]="queryType()"
-            (valueChange)="queryType.set(asNumber($event))"
+            type="system_notify_template_type"
+            [clearable]="true"
+            [value]="queryTypeText()"
+            (valueChange)="onQueryTypeChange($event)"
           />
           <t-select
             style="width: 130px;"
@@ -120,7 +136,7 @@ const EMPTY_FORM: NotifyTemplateForm = {
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="type" let-row>
-            {{ typeLabel(row.type) }}
+            {{ row.type | dictLabel: 'system_notify_template_type' }}
           </ng-template>
           <ng-template tTableCell="status" let-row>
             <t-tag [theme]="row.status === 0 ? 'success' : 'default'" variant="light">
@@ -131,8 +147,22 @@ const EMPTY_FORM: NotifyTemplateForm = {
             {{ row.createTime | date: 'yyyy-MM-dd HH:mm:ss' }}
           </ng-template>
           <ng-template tTableCell="op" let-row>
-            <t-button variant="text" theme="primary" (click)="edit(row)">编辑</t-button>
-            <t-button variant="text" theme="danger" (click)="askDelete(row)">删除</t-button>
+            <t-button
+              *hasPerm="'system:notify-template:update'"
+              variant="text"
+              theme="primary"
+              (click)="edit(row)"
+            >
+              编辑
+            </t-button>
+            <t-button
+              *hasPerm="'system:notify-template:delete'"
+              variant="text"
+              theme="danger"
+              (click)="askDelete(row)"
+            >
+              删除
+            </t-button>
           </ng-template>
         </t-table>
       </div>
@@ -173,10 +203,10 @@ const EMPTY_FORM: NotifyTemplateForm = {
           />
         </t-form-item>
         <t-form-item label="模板类型" name="type">
-          <t-select
-            [options]="typeOptions"
-            [value]="form().type"
-            (valueChange)="patchForm('type', asNumber($event) ?? 1)"
+          <app-dict-select
+            type="system_notify_template_type"
+            [value]="form().type + ''"
+            (valueChange)="onFormTypeChange($event)"
           />
         </t-form-item>
         <t-form-item label="模板内容" name="content">
@@ -236,11 +266,6 @@ export class NotifyTemplateListComponent extends CrudPage<
   readonly queryName = signal('');
   readonly queryType = signal<number | null>(null);
   readonly queryStatus = signal<number | null>(null);
-
-  readonly typeOptions = [
-    { label: '通知', value: 1 },
-    { label: '公告', value: 2 },
-  ];
 
   readonly statusOptions = [
     { label: '开启', value: 0 },
@@ -310,7 +335,19 @@ export class NotifyTemplateListComponent extends CrudPage<
     this.queryStatus.set(null);
   }
 
-  typeLabel(type: number): string {
-    return this.typeOptions.find((item) => item.value === type)?.label ?? String(type ?? '-');
+  onQueryTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
+    const single = Array.isArray(value) ? value[0] : value;
+    this.queryType.set(single == null || single === '' ? null : Number(single));
+  }
+
+  /** 字典值为字符串，查询条件为数字，这里做展示层转换。 */
+  queryTypeText(): string | null {
+    const type = this.queryType();
+    return type == null ? null : String(type);
+  }
+
+  onFormTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
+    const single = Array.isArray(value) ? value[0] : value;
+    this.patchForm('type', single == null || single === '' ? 1 : Number(single));
   }
 }
