@@ -133,7 +133,7 @@ const EMPTY_FORM: UserForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 380px)"
+          height="calc(100vh - 420px)"
           rowKey="id"
           [data]="users()"
           [columns]="columns"

@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, RouteReuseStrategy, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -26,6 +26,8 @@ import { TIcon, TD_ICON_NAMES } from '@tdesign-ng/icons';
 
 import { AuthService } from '../core/auth.service';
 import { MenuNode } from '../core/models';
+import { TabsReuseStrategy } from '../core/tabs-reuse.strategy';
+import { TabsService } from '../core/tabs.service';
 
 /** 隐藏菜单（visible=false）连同其子菜单一起不展示。 */
 function visibleMenus(menus: MenuNode[]): MenuNode[] {
@@ -108,7 +110,14 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
 
       <t-layout class="shell-body">
         <t-header class="topbar">
-          <div class="topbar__crumb">Angular 22 + tdesign-ng 可行性验证</div>
+          <nav class="topbar__crumb">
+            @for (name of breadcrumbs(); track $index) {
+              <span class="crumb">{{ name }}</span>
+              @if (!$last) {
+                <span class="crumb__sep">/</span>
+              }
+            }
+          </nav>
           <div class="topbar__right">
             <t-tag theme="success" variant="light">真实后端</t-tag>
             <t-avatar shape="circle" [content]="avatarText()" />
@@ -118,6 +127,28 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
             </t-button>
           </div>
         </t-header>
+
+        <div class="tabbar">
+          @for (tab of tabs(); track tab.path) {
+            <div
+              class="tab"
+              [class.tab--active]="activePath() === tab.path"
+              (click)="selectTab(tab.path)"
+            >
+              <span class="tab__title">{{ tab.title }}</span>
+              @if (tab.closable) {
+                <span
+                  class="tab__close"
+                  role="button"
+                  aria-label="关闭页签"
+                  (click)="closeTab(tab.path, $event)"
+                >
+                  ×
+                </span>
+              }
+            </div>
+          }
+        </div>
 
         <t-content class="content">
           <router-outlet />
@@ -237,8 +268,65 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
       }
 
       .topbar__crumb {
+        display: flex;
+        align-items: center;
         color: #646a73;
         font-size: 13px;
+      }
+
+      .crumb__sep {
+        margin: 0 6px;
+        color: #c5c8cc;
+      }
+
+      .tabbar {
+        display: flex;
+        height: 40px;
+        flex: none;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        padding: 0 16px;
+        border-bottom: 1px solid #e7e9eb;
+        background: #fff;
+      }
+
+      .tab {
+        display: inline-flex;
+        height: 28px;
+        align-items: center;
+        gap: 6px;
+        padding: 0 10px;
+        border: 1px solid #e7e9eb;
+        border-radius: 4px;
+        background: #f5f7fa;
+        color: #4b5563;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.2s, color 0.2s, border-color 0.2s;
+      }
+
+      .tab:hover {
+        color: #0052d9;
+      }
+
+      .tab--active,
+      .tab--active:hover {
+        border-color: #0052d9;
+        background: #e8f0fe;
+        color: #0052d9;
+        font-weight: 500;
+      }
+
+      .tab__close {
+        color: #8f959e;
+        font-size: 13px;
+        line-height: 1;
+      }
+
+      .tab__close:hover {
+        color: #d54941;
       }
 
       .topbar__right {
@@ -276,12 +364,35 @@ export class AdminLayoutComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tabsService = inject(TabsService);
+  private readonly reuse = inject(RouteReuseStrategy) as TabsReuseStrategy;
 
   readonly menus = computed(() => visibleMenus(this.auth.menus()));
   readonly user = this.auth.user;
-  readonly activePath = signal(this.normalizeUrl(this.router.url));
+  readonly tabs = this.tabsService.tabs;
+  readonly activePath = this.tabsService.activePath;
   readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
   readonly avatarText = computed(() => this.user()?.nickname?.slice(0, 1) ?? 'U');
+  /** 当前页面在后端菜单树中的完整路径，作为顶栏面包屑。 */
+  readonly breadcrumbs = computed(() => {
+    const path = this.activePath();
+    const walk = (nodes: MenuNode[], trail: string[]): string[] | null => {
+      for (const node of nodes) {
+        const next = [...trail, node.name];
+        if (node.path === path) return next;
+        if (node.children?.length) {
+          const found = walk(node.children, next);
+          if (found) return found;
+        }
+      }
+      return null;
+    };
+    return (
+      walk(this.menus(), []) ?? [
+        this.tabs().find((tab) => tab.path === path)?.title ?? '',
+      ]
+    );
+  });
 
   constructor() {
     this.router.events
@@ -290,7 +401,8 @@ export class AdminLayoutComponent {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((event) => {
-        this.activePath.set(this.normalizeUrl((event as NavigationEnd).urlAfterRedirects));
+        const path = this.normalizeUrl((event as NavigationEnd).urlAfterRedirects);
+        this.tabsService.open(path, this.currentTitle());
       });
 
     // 菜单加载或路由变化时，自动展开当前页面的所有上级目录。
@@ -340,8 +452,29 @@ export class AdminLayoutComponent {
     return icon && TD_ICON_NAMES.includes(icon) ? icon : 'menu';
   }
 
+  selectTab(path: string): void {
+    if (this.activePath() === path) return;
+    void this.router.navigateByUrl(path);
+  }
+
+  closeTab(path: string, event: MouseEvent): void {
+    event.stopPropagation();
+    const next = this.tabsService.close(path);
+    this.reuse.remove(path);
+    if (next) void this.router.navigateByUrl(next);
+  }
+
   async logout(): Promise<void> {
+    this.reuse.clear();
+    this.tabsService.reset();
     await this.auth.logout();
+  }
+
+  /** 取当前激活路由的 data.title 作为页签标题。 */
+  private currentTitle(): string {
+    let route = this.router.routerState.snapshot.root;
+    while (route.firstChild) route = route.firstChild;
+    return (route.data?.['title'] as string) ?? '';
   }
 
   private normalizeUrl(url: string): string {

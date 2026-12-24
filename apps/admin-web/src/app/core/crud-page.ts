@@ -43,7 +43,7 @@ export abstract class CrudPage<
   protected abstract readonly entityName: string;
 
   /** t-table 固定高度，填充内容区剩余空间。 */
-  readonly tableHeight = 'calc(100vh - 380px)';
+  readonly tableHeight = 'calc(100vh - 420px)';
 
   readonly rows = signal<T[]>([]);
   readonly total = signal(0);

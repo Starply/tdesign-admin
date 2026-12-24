@@ -86,7 +86,7 @@ import { ApiResult, PageResult, SmsLogRow } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 380px)"
+          height="calc(100vh - 420px)"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
