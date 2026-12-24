@@ -48,7 +48,7 @@ Application bundle generation complete. [5.435 seconds]
 
 ## 3. 浏览器验证
 
-使用浏览器实际执行「登录 → 工作台 → 用户管理 → 新增弹窗」（通过 `/login?mock=1` 启用内置 Mock）：
+使用浏览器实际执行「登录 → 工作台 → 用户管理 → 新增弹窗」（早期 PoC 曾用内置 Mock，该能力已在后续版本移除）：
 
 | 截图 | 说明 |
 | --- | --- |
@@ -75,7 +75,7 @@ Application bundle generation complete. [5.435 seconds]
 - `apps/admin-web/proxy.conf.json`：`/admin-api` → `http://127.0.0.1:48080`，由 `ng serve` 代理，避免 CORS。
 - 登录前先调用 `GET /admin-api/system/tenant/get-id-by-name?name=芋道源码`，把返回的租户编号写入 `tenant-id` 请求头，再调用登录接口（与旧前端一致）。
 - 登录请求体：`{ username, password, tenantName: '芋道源码' }`。
-- Mock 默认关闭；访问 `/login?mock=1` 可临时启用内置 Mock（写入 sessionStorage），`?mock=0` 关闭。
+- 内置 Mock 已移除，前端所有请求直达真实后端。
 
 ### 4.1 关于之前的“登录 500”
 

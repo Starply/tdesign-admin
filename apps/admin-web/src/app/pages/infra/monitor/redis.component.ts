@@ -129,6 +129,7 @@ import { ApiResult, RedisMonitorInfo } from '../../../core/models';
           <h3 class="section-title" style="margin: 0;">命令统计（{{ commandStats().length }}）</h3>
         </div>
         <t-table
+          maxHeight="calc(100vh - 400px)"
           rowKey="command"
           [data]="commandStats()"
           [columns]="columns"

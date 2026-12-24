@@ -106,7 +106,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         <div class="sidebar__footer">PoC · tdesign-ng 0.3.0</div>
       </t-aside>
 
-      <t-layout>
+      <t-layout class="shell-body">
         <t-header class="topbar">
           <div class="topbar__crumb">Angular 22 + tdesign-ng 可行性验证</div>
           <div class="topbar__right">
@@ -122,12 +122,21 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         <t-content class="content">
           <router-outlet />
         </t-content>
+
+        <footer class="app-footer">
+          <span>© 2026 芋道管理后台 · Angular 版</span>
+          <span>基于 tdesign-ng 构建</span>
+        </footer>
       </t-layout>
     </t-layout>
   `,
   styles: [
     `
       .shell {
+        min-height: 100vh;
+      }
+
+      .shell-body {
         min-height: 100vh;
       }
 
@@ -243,8 +252,22 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
       }
 
       .content {
+        flex: 1;
         padding: 24px;
         background: #f5f7fa;
+      }
+
+      .app-footer {
+        display: flex;
+        height: 46px;
+        flex: none;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        border-top: 1px solid #e7e9eb;
+        background: #fff;
+        color: #8f959e;
+        font-size: 12px;
       }
     `,
   ],

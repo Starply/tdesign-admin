@@ -86,6 +86,7 @@ import { ApiResult, MailLogRow, PageResult } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
+          maxHeight="calc(100vh - 400px)"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"

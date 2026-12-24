@@ -72,6 +72,16 @@ body {
   font-weight: 600;
 }
 
+/* 让 t-table 撑满卡片宽度；列宽不足时自动分配剩余空间，超出时保留横向滚动。 */
+t-table {
+  display: block;
+  width: 100%;
+}
+
+t-table table {
+  min-width: 100%;
+}
+
 .login-page {
   display: flex;
   min-height: 100vh;

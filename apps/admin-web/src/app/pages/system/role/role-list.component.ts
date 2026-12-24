@@ -107,6 +107,7 @@ const EMPTY_FORM: RoleForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
+          maxHeight="calc(100vh - 400px)"
           rowKey="id"
           [data]="roles()"
           [columns]="columns"

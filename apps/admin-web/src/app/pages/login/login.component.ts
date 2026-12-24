@@ -57,7 +57,7 @@ import { AuthService } from '../../core/auth.service';
 
         <div class="login-hint">
           演示账号：<strong>admin</strong> / <strong>admin123</strong><br />
-          无后端时访问 <code>/login?mock=1</code> 使用内置 Mock 数据。
+          需先启动后端服务（默认 http://127.0.0.1:48080）。
         </div>
         <div class="login-footer">
           <span>PoC 验证环境</span>

@@ -133,6 +133,7 @@ function collectDescendants(nodes: DeptRow[], targetId: number, result: Set<numb
 
       <div class="stat-card" style="padding: 0;">
         <t-table
+          maxHeight="calc(100vh - 400px)"
           rowKey="id"
           [data]="tableRows()"
           [columns]="columns"
