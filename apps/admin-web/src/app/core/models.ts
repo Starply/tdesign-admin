@@ -622,6 +622,20 @@ export interface CodegenPreviewFile {
   code: string;
 }
 
+/** Redis 命令统计（对齐芋道 RedisMonitorRespVO.CommandStat）。 */
+export interface RedisCommandStat {
+  command: string;
+  calls?: number;
+  usec?: number;
+}
+
+/** Redis 监控信息（对齐芋道 RedisMonitorRespVO，info 为 INFO 命令的键值对）。 */
+export interface RedisMonitorInfo {
+  info: Record<string, string>;
+  dbSize: number;
+  commandStats: RedisCommandStat[];
+}
+
 /** 下拉选项。 */
 export interface OptionRow {
   label: string;

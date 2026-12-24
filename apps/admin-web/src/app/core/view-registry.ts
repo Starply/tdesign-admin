@@ -156,6 +156,10 @@ export const VIEW_REGISTRY: Record<string, () => Promise<Type<unknown>>> = {
     import('../pages/infra/monitor/druid.component').then(
       (m) => m.InfraDruidComponent,
     ),
+  'infra/redis/index': () =>
+    import('../pages/infra/monitor/redis.component').then(
+      (m) => m.InfraRedisComponent,
+    ),
   'infra/server/index': () =>
     import('../pages/infra/monitor/external-monitor.component').then(
       (m) => m.InfraExternalMonitorComponent,
