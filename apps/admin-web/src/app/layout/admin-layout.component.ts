@@ -63,7 +63,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <t-layout class="shell">
-      <t-aside width="232px" class="sidebar">
+      <t-aside width="232px" class="sidebar" [class.sidebar--open]="mobileOpen()">
         <div class="brand">
           <span class="brand__logo">Y</span>
           <div>
@@ -115,16 +115,32 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         <div class="sidebar__footer">PoC · tdesign-ng 0.3.0</div>
       </t-aside>
 
+      @if (mobileOpen()) {
+        <div class="sidebar-mask" (click)="mobileOpen.set(false)"></div>
+      }
+
       <t-layout class="shell-body">
         <t-header class="topbar">
-          <nav class="topbar__crumb">
-            @for (name of breadcrumbs(); track $index) {
-              <span class="crumb">{{ name }}</span>
-              @if (!$last) {
-                <span class="crumb__sep">/</span>
+          <div class="topbar__left">
+            <span class="menu-toggle">
+              <t-button
+                variant="text"
+                theme="default"
+                aria-label="展开菜单"
+                (click)="mobileOpen.set(!mobileOpen())"
+              >
+                <t-icon name="menu" />
+              </t-button>
+            </span>
+            <nav class="topbar__crumb">
+              @for (name of breadcrumbs(); track $index) {
+                <span class="crumb">{{ name }}</span>
+                @if (!$last) {
+                  <span class="crumb__sep">/</span>
+                }
               }
-            }
-          </nav>
+            </nav>
+          </div>
           <div class="topbar__right">
             <t-select
               class="theme-select"
@@ -135,10 +151,15 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
             <t-button variant="text" theme="default" (click)="toggleDark()">
               {{ dark() ? '亮色' : '暗色' }}
             </t-button>
-            <t-button variant="text" theme="default" (click)="toggleCompact()">
+            <t-button
+              class="topbar__compact"
+              variant="text"
+              theme="default"
+              (click)="toggleCompact()"
+            >
               {{ compact() ? '标准' : '紧凑' }}
             </t-button>
-            <t-tag theme="success" variant="light">真实后端</t-tag>
+            <t-tag class="topbar__tag" theme="success" variant="light">真实后端</t-tag>
             <t-avatar shape="circle" [content]="avatarText()" />
             <span class="topbar__user">{{ user()?.nickname }}</span>
             <t-button variant="text" theme="default" (click)="logout()">
@@ -183,16 +204,24 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
   styles: [
     `
       .shell {
-        min-height: 100vh;
+        height: 100vh;
+        overflow: hidden;
       }
 
       .shell-body {
-        min-height: 100vh;
+        height: 100vh;
+        min-width: 0;
+        min-height: 0;
+        overflow: hidden;
       }
 
       .sidebar {
         display: flex;
+        height: 100vh;
+        min-height: 0;
+        flex: none;
         flex-direction: column;
+        overflow: hidden;
         background: var(--app-sidebar-bg);
       }
 
@@ -279,23 +308,52 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
       .topbar {
         display: flex;
         height: 60px;
+        flex: none;
         align-items: center;
         justify-content: space-between;
+        gap: 12px;
         padding: 0 24px;
         border-bottom: 1px solid var(--app-card-border);
         background: var(--app-card-bg);
       }
 
+      .topbar__left {
+        display: flex;
+        min-width: 0;
+        flex: 1;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .menu-toggle {
+        display: none;
+        flex: none;
+      }
+
       .topbar__crumb {
         display: flex;
+        min-width: 0;
         align-items: center;
+        overflow: hidden;
         color: var(--app-text-secondary);
         font-size: 13px;
+        white-space: nowrap;
+      }
+
+      .crumb {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
 
       .crumb__sep {
+        flex: none;
         margin: 0 6px;
         color: var(--app-text-placeholder);
+      }
+
+      .sidebar-mask {
+        display: none;
       }
 
       .tabbar {
@@ -350,6 +408,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
 
       .topbar__right {
         display: flex;
+        flex: none;
         align-items: center;
         gap: 12px;
       }
@@ -364,6 +423,8 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
 
       .content {
         flex: 1;
+        min-height: 0;
+        overflow-y: auto;
         padding: 24px;
         background: var(--app-bg);
       }
@@ -379,6 +440,63 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
         background: var(--app-card-bg);
         color: var(--app-text-placeholder);
         font-size: 12px;
+      }
+
+      @media (max-width: 1200px) {
+        .topbar__tag,
+        .topbar__user {
+          display: none;
+        }
+      }
+
+      @media (max-width: 1024px) {
+        .sidebar {
+          position: fixed;
+          top: 0;
+          bottom: 0;
+          left: 0;
+          z-index: 1001;
+          transform: translateX(-100%);
+          transition: transform 0.2s ease;
+        }
+
+        .sidebar--open {
+          transform: translateX(0);
+          box-shadow: 0 0 24px rgb(0 0 0 / 30%);
+        }
+
+        .sidebar-mask {
+          position: fixed;
+          inset: 0;
+          z-index: 1000;
+          display: block;
+          background: rgb(0 0 0 / 45%);
+        }
+
+        .menu-toggle {
+          display: inline-flex;
+          align-items: center;
+        }
+      }
+
+      @media (max-width: 768px) {
+        .theme-select,
+        .topbar__compact {
+          display: none;
+        }
+
+        .topbar {
+          padding: 0 12px;
+        }
+
+        .content {
+          padding: 12px;
+        }
+
+        .app-footer {
+          gap: 6px;
+          font-size: 11px;
+        }
       }
     `,
   ],
@@ -400,6 +518,7 @@ export class AdminLayoutComponent {
   readonly brand = this.theme.brand;
   readonly brandOptions = this.theme.brandOptions;
   readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
+  readonly mobileOpen = signal(false);
   readonly avatarText = computed(() => this.user()?.nickname?.slice(0, 1) ?? 'U');
   /** 当前页面在后端菜单树中的完整路径，作为顶栏面包屑。 */
   readonly breadcrumbs = computed(() => {
@@ -468,6 +587,7 @@ export class AdminLayoutComponent {
 
   /** 目录节点只负责展开，只有在路由表里注册过的页面才导航。 */
   navigate(path: string): void {
+    this.mobileOpen.set(false);
     const routePath = path.replace(/^\/+/, '');
     const layoutRoute = this.router.config.find((route) => route.path === '');
     const exists = layoutRoute?.children?.some((route) => route.path === routePath);
