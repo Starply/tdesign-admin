@@ -262,6 +262,8 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
       }
 
       .side-menu {
+        --td-scrollbar-color: rgb(255 255 255 / 18%);
+        --td-scrollbar-hover-color: rgb(255 255 255 / 35%);
         flex: 1;
         overflow-y: auto;
         padding-bottom: 12px;
