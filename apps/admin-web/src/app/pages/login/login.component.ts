@@ -153,7 +153,7 @@ function readRememberedUsername(): string | null {
           linear-gradient(
             160deg,
             color-mix(in srgb, var(--app-brand) 92%, #000),
-            color-mix(in srgb, var(--app-brand) 55%, #00a870)
+            color-mix(in srgb, var(--app-brand) 68%, #000)
           );
         color: #fff;
       }
