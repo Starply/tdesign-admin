@@ -68,6 +68,15 @@ export function buildRoutes(menus: MenuNode[]): Routes {
             ),
           data: { title: '任务日志' },
         },
+        // 字典数据由字典管理页带 dictType 跳转进入，后端菜单未单独下发。
+        {
+          path: 'system/dict/data',
+          loadComponent: () =>
+            import('./pages/system/dict/dict-data-list.component').then(
+              (m) => m.DictDataListComponent,
+            ),
+          data: { title: '字典数据' },
+        },
         ...viewRoutes,
         {
           path: '**',

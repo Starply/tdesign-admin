@@ -1,35 +1,22 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, PageResult, SmsChannelRow } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { SmsChannelRow } from '../../../core/models';
 
 interface SmsChannelForm {
   signature: string;
@@ -100,7 +87,7 @@ const EMPTY_FORM: SmsChannelForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -111,7 +98,7 @@ const EMPTY_FORM: SmsChannelForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -182,7 +169,7 @@ const EMPTY_FORM: SmsChannelForm = {
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -208,38 +195,18 @@ const EMPTY_FORM: SmsChannelForm = {
     </t-dialog>
   `,
 })
-export class SmsChannelListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<SmsChannelRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class SmsChannelListComponent extends CrudPage<SmsChannelRow, SmsChannelForm> {
+  protected readonly pageUrl = '/admin-api/system/sms-channel/page';
+  protected readonly entityName = '渠道';
 
   readonly querySignature = signal('');
   readonly queryCode = signal('');
   readonly queryStatus = signal<number | null>(null);
 
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<SmsChannelRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<SmsChannelForm>({ ...EMPTY_FORM });
-
   readonly statusOptions = [
     { label: '开启', value: 0 },
     { label: '禁用', value: 1 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'signature', title: '短信签名', width: 160 },
@@ -250,176 +217,53 @@ export class SmsChannelListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): SmsChannelForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<SmsChannelRow>>>(
-          '/admin-api/system/sms-channel/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              signature: this.querySignature().trim(),
-              code: this.queryCode().trim(),
-              ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载短信渠道失败');
-    } finally {
-      this.loading.set(false);
+  protected override queryParams() {
+    return {
+      signature: this.querySignature().trim(),
+      code: this.queryCode().trim(),
+      status: this.queryStatus(),
+    };
+  }
+
+  toForm(channel: SmsChannelRow): SmsChannelForm {
+    return {
+      signature: channel.signature,
+      code: channel.code,
+      status: channel.status,
+      apiKey: channel.apiKey ?? '',
+      apiSecret: channel.apiSecret ?? '',
+      remark: channel.remark ?? '',
+    };
+  }
+
+  protected override toPayload(form: SmsChannelForm): Record<string, unknown> {
+    return {
+      signature: form.signature.trim(),
+      code: form.code.trim(),
+      status: form.status,
+      apiKey: form.apiKey.trim(),
+      apiSecret: form.apiSecret.trim(),
+      remark: form.remark.trim() || undefined,
+    };
+  }
+
+  protected override validateForm(form: SmsChannelForm): string | null {
+    if (!form.signature.trim() || !form.code.trim()) {
+      return '短信签名和渠道编码不能为空';
     }
+    if (!form.apiKey.trim() || !form.apiSecret.trim()) {
+      return 'API Key 与 API Secret 不能为空';
+    }
+    return null;
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.querySignature.set('');
     this.queryCode.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: SmsChannelRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<SmsChannelRow>>('/admin-api/system/sms-channel/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取渠道失败');
-      const channel = result.data;
-      this.editingId.set(channel.id);
-      this.form.set({
-        signature: channel.signature,
-        code: channel.code,
-        status: channel.status,
-        apiKey: channel.apiKey ?? '',
-        apiSecret: channel.apiSecret ?? '',
-        remark: channel.remark ?? '',
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取渠道失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.signature.trim() || !form.code.trim()) {
-      this.message.warning('短信签名和渠道编码不能为空');
-      return;
-    }
-    if (!form.apiKey.trim() || !form.apiSecret.trim()) {
-      this.message.warning('API Key 与 API Secret 不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        signature: form.signature.trim(),
-        code: form.code.trim(),
-        status: form.status,
-        apiKey: form.apiKey.trim(),
-        apiSecret: form.apiSecret.trim(),
-        remark: form.remark.trim() || undefined,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/sms-channel/update'
-            : '/admin-api/system/sms-channel/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新渠道' : '已新增渠道');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: SmsChannelRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/sms-channel/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除渠道');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  patchForm<K extends keyof SmsChannelForm>(key: K, value: SmsChannelForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

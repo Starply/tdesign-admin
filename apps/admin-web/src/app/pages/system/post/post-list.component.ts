@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -15,21 +8,16 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, PageResult, PostRow } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, PostRow } from '../../../core/models';
 
 interface PostForm {
   name: string;
@@ -96,7 +84,7 @@ const EMPTY_FORM: PostForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -107,9 +95,9 @@ const EMPTY_FORM: PostForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
-          [data]="posts()"
+          [data]="rows()"
           [columns]="columns"
           [loading]="loading()"
           [pagination]="pagination()"
@@ -167,14 +155,14 @@ const EMPTY_FORM: PostForm = {
             name="sort"
             type="number"
             [ngModel]="form().sort"
-            (ngModelChange)="onSortChange($event)"
+            (ngModelChange)="patchForm('sort', +$event || 0)"
           />
         </t-form-item>
         <t-form-item label="状态" name="status">
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -200,38 +188,18 @@ const EMPTY_FORM: PostForm = {
     </t-dialog>
   `,
 })
-export class PostListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly posts = signal<PostRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class PostListComponent extends CrudPage<PostRow, PostForm> {
+  protected readonly pageUrl = '/admin-api/system/post/page';
+  protected readonly entityName = '岗位';
 
   readonly queryName = signal('');
   readonly queryCode = signal('');
   readonly queryStatus = signal<number | null>(null);
 
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<PostRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<PostForm>({ ...EMPTY_FORM });
-
   readonly statusOptions = [
     { label: '正常', value: 0 },
     { label: '停用', value: 1 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '岗位名称', width: 160 },
@@ -243,123 +211,46 @@ export class PostListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 200, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): PostForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<PostRow>>>('/admin-api/system/post/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            name: this.queryName().trim(),
-            code: this.queryCode().trim(),
-            ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.posts.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载岗位失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      code: this.queryCode().trim(),
+      status: this.queryStatus(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  toForm(post: PostRow): PostForm {
+    return {
+      name: post.name,
+      code: post.code,
+      sort: post.sort ?? 0,
+      status: post.status,
+      remark: post.remark ?? '',
+    };
   }
 
-  reset(): void {
+  protected override toPayload(form: PostForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      code: form.code.trim(),
+      sort: Number(form.sort) || 0,
+      status: form.status,
+      remark: form.remark.trim() || undefined,
+    };
+  }
+
+  protected override validateForm(form: PostForm): string | null {
+    return form.name.trim() && form.code.trim() ? null : '岗位名称和编码不能为空';
+  }
+
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.queryCode.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: PostRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PostRow>>('/admin-api/system/post/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取岗位失败');
-      const post = result.data;
-      this.editingId.set(post.id);
-      this.form.set({
-        name: post.name,
-        code: post.code,
-        sort: post.sort ?? 0,
-        status: post.status,
-        remark: post.remark ?? '',
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取岗位失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim() || !form.code.trim()) {
-      this.message.warning('岗位名称和编码不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        name: form.name.trim(),
-        code: form.code.trim(),
-        sort: Number(form.sort) || 0,
-        status: form.status,
-        remark: form.remark.trim() || undefined,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/post/update'
-            : '/admin-api/system/post/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新岗位' : '已新增岗位');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
   }
 
   async toggleStatus(row: PostRow): Promise<void> {
@@ -379,54 +270,7 @@ export class PostListComponent implements OnInit {
       this.message.success(nextStatus === 0 ? '已启用' : '已停用');
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '操作失败');
+      this.message.error(this.errorText(error, '操作失败'));
     }
-  }
-
-  askDelete(row: PostRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/post/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除岗位');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.posts().length === 1 && this.pageNo() > 1) this.pageNo.update((n) => n - 1);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
-  }
-
-  onSortChange(value: string): void {
-    this.patchForm('sort', Number(value) || 0);
-  }
-
-  patchForm<K extends keyof PostForm>(key: K, value: PostForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }
