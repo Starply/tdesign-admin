@@ -19,6 +19,7 @@ import type { TableColumn } from '@tdesign-ng/components';
 import { CrudPage } from '../../../core/crud-page';
 import { HasPermDirective } from '../../../core/has-permission.directive';
 import { ConfigRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface ConfigForm {
   category: string;
@@ -57,6 +58,7 @@ const EMPTY_FORM: ConfigForm = {
     TSwitch,
     TTextarea,
     HasPermDirective,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -110,6 +112,18 @@ const EMPTY_FORM: ConfigForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
+          <t-button
+            *hasPerm="'infra:config:delete'"
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -124,6 +138,8 @@ const EMPTY_FORM: ConfigForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="type" let-row>
@@ -237,6 +253,15 @@ const EMPTY_FORM: ConfigForm = {
     >
       确认删除参数「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
 })
 export class InfraConfigListComponent extends CrudPage<ConfigRow, ConfigForm> {
@@ -254,6 +279,7 @@ export class InfraConfigListComponent extends CrudPage<ConfigRow, ConfigForm> {
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'category', title: '参数分类', width: 130 },
     { colKey: 'name', title: '参数名称', width: 220, ellipsis: true },
     { colKey: 'key', title: '参数键名', width: 260, ellipsis: true },
@@ -311,6 +337,10 @@ export class InfraConfigListComponent extends CrudPage<ConfigRow, ConfigForm> {
     this.queryName.set('');
     this.queryKey.set('');
     this.queryType.set(null);
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/infra/config/export-excel', '参数配置.xlsx');
   }
 
   /** 后端未提供 /get 详情接口，列表行即完整数据。 */

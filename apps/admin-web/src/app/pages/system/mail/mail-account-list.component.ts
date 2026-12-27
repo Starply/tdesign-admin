@@ -16,6 +16,7 @@ import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { MailAccountRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface MailAccountForm {
   mail: string;
@@ -53,6 +54,7 @@ const EMPTY_FORM: MailAccountForm = {
     TFormItem,
     TInput,
     TSwitch,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -78,6 +80,14 @@ const EMPTY_FORM: MailAccountForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -92,6 +102,8 @@ const EMPTY_FORM: MailAccountForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="sslEnable" let-row>
@@ -195,6 +207,15 @@ const EMPTY_FORM: MailAccountForm = {
     >
       确认删除邮箱账号「{{ pendingDelete()?.mail }}」吗？该账号下的邮件模板需先清理。
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
 })
 export class MailAccountListComponent extends CrudPage<MailAccountRow, MailAccountForm> {
@@ -204,6 +225,7 @@ export class MailAccountListComponent extends CrudPage<MailAccountRow, MailAccou
   readonly queryMail = signal('');
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'mail', title: '邮箱', width: 220 },
     { colKey: 'username', title: '用户名', width: 200 },
     { colKey: 'host', title: 'SMTP 主机', width: 180 },

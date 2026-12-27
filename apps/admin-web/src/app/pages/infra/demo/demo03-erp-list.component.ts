@@ -24,6 +24,7 @@ import {
   Demo03StudentRow,
   PageResult,
 } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface StudentForm {
   name: string;
@@ -56,6 +57,7 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
     TInput,
     TSelect,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -81,6 +83,17 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -95,6 +108,8 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="sex" let-row>
@@ -238,6 +253,15 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
     >
       确认删除学生「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
   styles: [
     `
@@ -273,6 +297,7 @@ export class InfraDemo03ErpListComponent extends CrudPage<Demo03StudentRow, Stud
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'id', title: '编号', width: 80 },
     { colKey: 'name', title: '姓名', width: 180 },
     { colKey: 'sex', title: '性别', width: 90 },
@@ -328,6 +353,10 @@ export class InfraDemo03ErpListComponent extends CrudPage<Demo03StudentRow, Stud
 
   protected override resetQuery(): void {
     this.queryName.set('');
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel(`${STUDENT_BASE}/export-excel`, '学生列表.xlsx');
   }
 
   protected override async fetchDetail(row: Demo03StudentRow): Promise<Demo03StudentRow> {

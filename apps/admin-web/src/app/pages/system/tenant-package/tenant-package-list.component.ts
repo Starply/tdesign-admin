@@ -20,6 +20,7 @@ import type { TableColumn, TreeOption, TreeValue } from '@tdesign-ng/components'
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, MenuRow, TenantPackageRow } from '../../../core/models';
 import { buildTree } from '../../../core/tree.util';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface TenantPackageForm {
   name: string;
@@ -66,6 +67,7 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
     TSelect,
     TTextarea,
     TTree,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -99,6 +101,14 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -113,6 +123,8 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="status" let-row>
@@ -198,6 +210,15 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
     >
       确认删除租户套餐「{{ pendingDelete()?.name }}」吗？仍在使用的租户会失去对应菜单权限。
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
   styles: [
     `
@@ -239,6 +260,7 @@ export class TenantPackageListComponent extends CrudPage<TenantPackageRow, Tenan
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'name', title: '套餐名称', width: 200 },
     { colKey: 'status', title: '状态', width: 90 },
     { colKey: 'remark', title: '备注', width: 260 },

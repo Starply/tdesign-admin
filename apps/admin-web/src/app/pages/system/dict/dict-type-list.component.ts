@@ -19,6 +19,7 @@ import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, DictTypeRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface DictTypeForm {
   name: string;
@@ -49,6 +50,7 @@ const EMPTY_FORM: DictTypeForm = {
     TInput,
     TSelect,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -87,6 +89,17 @@ const EMPTY_FORM: DictTypeForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -101,6 +114,8 @@ const EMPTY_FORM: DictTypeForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="status" let-row>
@@ -178,6 +193,15 @@ const EMPTY_FORM: DictTypeForm = {
     >
       确认删除字典「{{ pendingDelete()?.name }}」吗？字典下的字典数据需先清理。
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
 })
 export class DictTypeListComponent extends CrudPage<DictTypeRow, DictTypeForm> {
@@ -196,6 +220,7 @@ export class DictTypeListComponent extends CrudPage<DictTypeRow, DictTypeForm> {
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'name', title: '字典名称', width: 180 },
     { colKey: 'type', title: '字典类型', width: 220 },
     { colKey: 'status', title: '状态', width: 90 },
@@ -248,6 +273,10 @@ export class DictTypeListComponent extends CrudPage<DictTypeRow, DictTypeForm> {
     void this.router.navigate(['/system/dict/data'], {
       queryParams: { dictType: row.type },
     });
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/system/dict-type/export-excel', '字典类型列表.xlsx');
   }
 
   async toggleStatus(row: DictTypeRow): Promise<void> {

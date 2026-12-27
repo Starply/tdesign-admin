@@ -25,6 +25,7 @@ import type {
 
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, FileConfigRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface FileConfigForm {
   name: string;
@@ -98,6 +99,7 @@ function textOf(value: unknown): string {
     TSelect,
     TSwitch,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -131,6 +133,14 @@ function textOf(value: unknown): string {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -145,6 +155,8 @@ function textOf(value: unknown): string {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="storage" let-row>
@@ -353,6 +365,15 @@ function textOf(value: unknown): string {
     >
       确认删除文件配置「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
 })
 export class InfraFileConfigListComponent extends CrudPage<FileConfigRow, FileConfigForm> {
@@ -372,6 +393,7 @@ export class InfraFileConfigListComponent extends CrudPage<FileConfigRow, FileCo
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'name', title: '配置名称', width: 240, ellipsis: true },
     { colKey: 'storage', title: '存储器', width: 140 },
     { colKey: 'master', title: '主配置', width: 100 },

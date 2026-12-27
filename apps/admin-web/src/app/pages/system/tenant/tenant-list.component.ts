@@ -17,6 +17,7 @@ import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, OptionRow, TenantRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface TenantForm {
   name: string;
@@ -58,6 +59,7 @@ const EMPTY_FORM: TenantForm = {
     TFormItem,
     TInput,
     TSelect,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -96,6 +98,17 @@ const EMPTY_FORM: TenantForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -110,6 +123,8 @@ const EMPTY_FORM: TenantForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="packageId" let-row>
@@ -242,6 +257,15 @@ const EMPTY_FORM: TenantForm = {
     >
       确认删除租户「{{ pendingDelete()?.name }}」吗？该操作不可恢复。
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
   styles: [
     `
@@ -278,6 +302,7 @@ export class TenantListComponent extends CrudPage<TenantRow, TenantForm> {
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'name', title: '租户名', width: 160 },
     { colKey: 'contactName', title: '联系人', width: 120 },
     { colKey: 'contactMobile', title: '联系手机', width: 140 },
@@ -357,6 +382,10 @@ export class TenantListComponent extends CrudPage<TenantRow, TenantForm> {
 
   override openCreate(): void {
     void this.loadPackages().then(() => super.openCreate());
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/system/tenant/export-excel', '租户列表.xlsx');
   }
 
   async toggleStatus(row: TenantRow): Promise<void> {

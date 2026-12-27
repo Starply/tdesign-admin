@@ -23,6 +23,7 @@ import type {
 
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, JobRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface JobForm {
   name: string;
@@ -59,6 +60,7 @@ const EMPTY_FORM: JobForm = {
     TInputNumber,
     TSelect,
     TSwitch,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -99,6 +101,17 @@ const EMPTY_FORM: JobForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -113,6 +126,8 @@ const EMPTY_FORM: JobForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="status" let-row>
@@ -226,6 +241,15 @@ const EMPTY_FORM: JobForm = {
     >
       确认删除定时任务「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
   styles: [
     `
@@ -257,6 +281,7 @@ export class InfraJobListComponent extends CrudPage<JobRow, JobForm> {
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'name', title: '任务名称', width: 200, ellipsis: true },
     { colKey: 'handlerName', title: '处理器', width: 220, ellipsis: true },
     { colKey: 'handlerParam', title: '参数', width: 140, ellipsis: true },
@@ -315,6 +340,10 @@ export class InfraJobListComponent extends CrudPage<JobRow, JobForm> {
     this.queryName.set('');
     this.queryHandlerName.set('');
     this.queryStatus.set(null);
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/infra/job/export-excel', '定时任务.xlsx');
   }
 
   protected override async fetchDetail(row: JobRow): Promise<JobRow> {

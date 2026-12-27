@@ -73,6 +73,9 @@ const PROCESS_STATUS_OPTIONS = [
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -248,6 +251,10 @@ export class InfraApiErrorLogListComponent extends ReadOnlyPage<ApiErrorLogRow> 
     this.queryApplicationName.set('');
     this.queryRequestUrl.set('');
     this.queryProcessStatus.set(null);
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/infra/api-error-log/export-excel', 'API 错误日志.xlsx');
   }
 
   shortName(name?: string): string {

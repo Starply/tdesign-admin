@@ -68,6 +68,9 @@ const EMPTY_FORM: Demo02Form = { name: '', parentId: 0 };
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 个分类</span>
         </div>
@@ -227,6 +230,10 @@ export class InfraDemo02ListComponent extends CrudPage<Demo02CategoryRow, Demo02
 
   protected override resetQuery(): void {
     this.queryName.set('');
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/infra/demo02-category/export-excel', '示例分类.xlsx');
   }
 
   protected override async fetchDetail(row: Demo02CategoryRow): Promise<Demo02CategoryRow> {

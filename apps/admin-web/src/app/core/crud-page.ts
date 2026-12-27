@@ -1,11 +1,12 @@
-import { HttpClient } from '@angular/common/http';
-import { Directive, OnInit, inject, signal } from '@angular/core';
+import { HttpClient, HttpResponse } from '@angular/common/http';
+import { Directive, OnInit, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { TMessageService } from '@tdesign-ng/components';
 import type {
   SelectMultipleValue,
   SelectSingleValue,
   TablePageChangeEvent,
+  TableSelectChangeEvent,
 } from '@tdesign-ng/components';
 
 import { ApiResult, PageResult } from './models';
@@ -67,6 +68,16 @@ export abstract class CrudPage<
   readonly pendingDelete = signal<T | null>(null);
   readonly form = signal<F>({} as F);
 
+  /** 表格行选择（批量操作）。 */
+  readonly selectedRowKeys = signal<Array<string | number>>([]);
+  readonly selectedRows = computed(() => {
+    const keys = new Set(this.selectedRowKeys());
+    return this.rows().filter((row) => keys.has(row.id));
+  });
+  readonly batchDeleteVisible = signal(false);
+  readonly batchDeleting = signal(false);
+  readonly exporting = signal(false);
+
   /** 模板中可直接使用的 t-select 单值 / 多值转换函数。 */
   readonly asNumber = selectNumber;
   readonly asNumbers = selectNumbers;
@@ -120,12 +131,18 @@ export abstract class CrudPage<
     return `${this.endpoint}/delete`;
   }
 
+  /** 批量删除接口，默认由分页地址派生为 .../delete-list。 */
+  protected get deleteBatchUrl(): string {
+    return `${this.endpoint}/delete-list`;
+  }
+
   private get endpoint(): string {
     return this.pageUrl.replace(/\/page$/, '');
   }
 
   async load(): Promise<void> {
     this.loading.set(true);
+    this.selectedRowKeys.set([]);
     try {
       const result = await firstValueFrom(
         this.http.get<ApiResult<PageResult<T>>>(this.pageUrl, {
@@ -163,6 +180,11 @@ export abstract class CrudPage<
     this.pageNo.set(event.pageInfo.current);
     this.pageSize.set(event.pageInfo.pageSize);
     void this.load();
+  }
+
+  /** 表格勾选变化：同步选中行 key，供批量操作使用。 */
+  onSelectChange(event: TableSelectChangeEvent): void {
+    this.selectedRowKeys.set(event.selectedRowKeys);
   }
 
   openCreate(): void {
@@ -253,6 +275,86 @@ export abstract class CrudPage<
     }
   }
 
+  askBatchDelete(): void {
+    if (this.readOnly) return;
+    if (!this.selectedRowKeys().length) {
+      this.message.warning(`请先选择要删除的${this.entityName}`);
+      return;
+    }
+    this.batchDeleteVisible.set(true);
+  }
+
+  async confirmBatchDelete(): Promise<void> {
+    if (this.readOnly) return;
+    const ids = this.selectedRowKeys();
+    if (!ids.length) return;
+    this.batchDeleting.set(true);
+    try {
+      const result = await firstValueFrom(
+        this.http.delete<ApiResult<unknown>>(this.deleteBatchUrl, {
+          params: { ids: ids.join(',') },
+        }),
+      );
+      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
+      this.message.success(`已删除 ${ids.length} 个${this.entityName}`);
+      this.batchDeleteVisible.set(false);
+      this.selectedRowKeys.set([]);
+      // 整页被删空时回退一页，避免停留在空页。
+      if (this.rows().length === ids.length && this.pageNo() > 1) {
+        this.pageNo.update((value) => value - 1);
+      }
+      await this.load();
+    } catch (error) {
+      this.message.error(this.errorText(error, '批量删除失败'));
+    } finally {
+      this.batchDeleting.set(false);
+    }
+  }
+
+  /** 按当前查询条件导出 Excel，文件名优先取响应头 Content-Disposition。 */
+  protected async exportExcel(url: string, fallbackName: string): Promise<void> {
+    await this.downloadFile(url, fallbackName, this.filterParams());
+  }
+
+  /** 下载二进制文件（导出 / 导入模板），自动带上登录凭证与租户头。 */
+  protected async downloadFile(
+    url: string,
+    fallbackName: string,
+    params?: Record<string, string | number | boolean>,
+  ): Promise<void> {
+    if (this.exporting()) return;
+    this.exporting.set(true);
+    try {
+      const response = await firstValueFrom(
+        this.http.get(url, {
+          params: params ?? {},
+          observe: 'response',
+          responseType: 'blob',
+        }),
+      );
+      const blob = response.body;
+      if (!blob || blob.size === 0) throw new Error('下载失败');
+      const contentType = response.headers.get('Content-Type') ?? '';
+      if (contentType.includes('application/json')) {
+        const text = await blob.text();
+        const result = JSON.parse(text) as ApiResult<unknown>;
+        throw new Error(result.msg ?? '下载失败');
+      }
+      const downloadName =
+        parseDownloadName(response.headers.get('Content-Disposition')) ?? fallbackName;
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = downloadName;
+      link.click();
+      URL.revokeObjectURL(href);
+    } catch (error) {
+      this.message.error(this.errorText(error, '下载失败'));
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
   patchForm<K extends keyof F>(key: K, value: F[K]): void {
     this.form.update((form) => ({ ...form, [key]: value }));
   }
@@ -262,15 +364,35 @@ export abstract class CrudPage<
     return error instanceof Error && error.message ? error.message : fallback;
   }
 
-  private buildParams(): Record<string, string | number | boolean> {
-    const params: Record<string, string | number | boolean> = {
-      pageNo: this.pageNo(),
-      pageSize: this.pageSize(),
-    };
+  private filterParams(): Record<string, string | number | boolean> {
+    const params: Record<string, string | number | boolean> = {};
     for (const [key, value] of Object.entries(this.queryParams())) {
       if (value !== null && value !== undefined) params[key] = value;
     }
     return params;
+  }
+
+  private buildParams(): Record<string, string | number | boolean> {
+    return {
+      pageNo: this.pageNo(),
+      pageSize: this.pageSize(),
+      ...this.filterParams(),
+    };
+  }
+}
+
+/** 从 Content-Disposition 提取文件名，兼容 filename* 与 URL 编码。 */
+function parseDownloadName(header: string | null): string | null {
+  if (!header) return null;
+  const matched =
+    /filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i.exec(header) ??
+    /filename\s*=\s*"?([^";]+)"?/i.exec(header);
+  const raw = matched?.[1]?.trim();
+  if (!raw) return null;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
   }
 }
 

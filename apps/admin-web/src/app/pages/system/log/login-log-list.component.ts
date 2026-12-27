@@ -47,6 +47,9 @@ import { LoginLogRow } from '../../../core/models';
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -154,6 +157,10 @@ export class LoginLogListComponent extends ReadOnlyPage<LoginLogRow> {
   protected override resetQuery(): void {
     this.queryUsername.set('');
     this.queryIp.set('');
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/system/login-log/export-excel', '登录日志.xlsx');
   }
 
   showDetail(row: LoginLogRow): void {

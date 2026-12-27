@@ -17,6 +17,7 @@ import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { Demo01ContactRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface Demo01Form {
   name: string;
@@ -49,6 +50,7 @@ const EMPTY_FORM: Demo01Form = {
     TInput,
     TSelect,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -82,6 +84,17 @@ const EMPTY_FORM: Demo01Form = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -96,6 +109,8 @@ const EMPTY_FORM: Demo01Form = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="sex" let-row>
@@ -188,6 +203,15 @@ const EMPTY_FORM: Demo01Form = {
     >
       确认删除联系人「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
   styles: [
     `
@@ -222,6 +246,7 @@ export class InfraDemo01ListComponent extends CrudPage<Demo01ContactRow, Demo01F
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'id', title: '编号', width: 80 },
     { colKey: 'name', title: '姓名', width: 160 },
     { colKey: 'sex', title: '性别', width: 90 },
@@ -270,6 +295,10 @@ export class InfraDemo01ListComponent extends CrudPage<Demo01ContactRow, Demo01F
   protected override resetQuery(): void {
     this.queryName.set('');
     this.querySex.set(null);
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/infra/demo01-contact/export-excel', '示例联系人.xlsx');
   }
 
   sexLabel(sex?: number): string {

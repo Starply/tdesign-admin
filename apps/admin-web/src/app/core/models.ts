@@ -74,6 +74,7 @@ export interface RoleRow {
   type?: number;
   remark?: string;
   dataScope?: number;
+  dataScopeDeptIds?: number[];
   createTime: number;
 }
 

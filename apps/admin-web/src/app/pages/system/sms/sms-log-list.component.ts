@@ -66,6 +66,9 @@ import { SmsLogRow } from '../../../core/models';
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -185,6 +188,10 @@ export class SmsLogListComponent extends ReadOnlyPage<SmsLogRow> {
     this.queryMobile.set('');
     this.queryTemplateCode.set('');
     this.querySendStatus.set(null);
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/system/sms-log/export-excel', '短信日志.xlsx');
   }
 
   statusLabel(status?: number): string {

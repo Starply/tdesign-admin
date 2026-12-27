@@ -21,6 +21,7 @@ import type {
 
 import { CrudPage } from '../../../core/crud-page';
 import { OAuth2ClientRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface OAuth2ClientForm {
   name: string;
@@ -65,6 +66,7 @@ const EMPTY_FORM: OAuth2ClientForm = {
     TInput,
     TSelect,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -105,6 +107,14 @@ const EMPTY_FORM: OAuth2ClientForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -119,6 +129,8 @@ const EMPTY_FORM: OAuth2ClientForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="status" let-row>
@@ -256,6 +268,15 @@ const EMPTY_FORM: OAuth2ClientForm = {
     >
       确认删除应用「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
 })
 export class OAuth2ClientListComponent extends CrudPage<OAuth2ClientRow, OAuth2ClientForm> {
@@ -280,6 +301,7 @@ export class OAuth2ClientListComponent extends CrudPage<OAuth2ClientRow, OAuth2C
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'name', title: '应用名', width: 220, ellipsis: true },
     { colKey: 'clientId', title: '客户端编号', width: 220, ellipsis: true },
     { colKey: 'scopes', title: '授权范围', width: 200, ellipsis: true },

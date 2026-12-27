@@ -12,12 +12,14 @@ import {
   TTable,
   TTableCell,
   TTag,
+  TTagInput,
   TTextarea,
 } from '@tdesign-ng/components';
-import type { TableColumn } from '@tdesign-ng/components';
+import type { TableColumn, TagInputValue } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, MailTemplateRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface AccountOption {
   id: number;
@@ -62,7 +64,9 @@ const EMPTY_FORM: MailTemplateForm = {
     TFormItem,
     TInput,
     TSelect,
+    TTagInput,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -70,9 +74,7 @@ const EMPTY_FORM: MailTemplateForm = {
       <div class="page-header">
         <div>
           <h2 class="page-title">邮件模版</h2>
-          <p class="page-subtitle">
-            真实后端 /system/mail-template 接口，维护邮件标题、正文与参数占位符。
-          </p>
+          <p class="page-subtitle">维护邮件标题、正文与参数占位符，支持测试发送。</p>
         </div>
         <t-button theme="primary" (click)="openCreate()">新增模版</t-button>
       </div>
@@ -103,6 +105,14 @@ const EMPTY_FORM: MailTemplateForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -117,6 +127,8 @@ const EMPTY_FORM: MailTemplateForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="accountId" let-row>
@@ -132,6 +144,7 @@ const EMPTY_FORM: MailTemplateForm = {
           </ng-template>
           <ng-template tTableCell="op" let-row>
             <t-button variant="text" theme="primary" (click)="edit(row)">编辑</t-button>
+            <t-button variant="text" theme="primary" (click)="openSend(row)">测试</t-button>
             <t-button variant="text" theme="danger" (click)="askDelete(row)">删除</t-button>
           </ng-template>
         </t-table>
@@ -232,6 +245,61 @@ const EMPTY_FORM: MailTemplateForm = {
     >
       确认删除邮件模版「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
+
+    <t-dialog
+      [visible]="sendVisible()"
+      header="测试"
+      [confirmBtn]="'发送'"
+      [confirmLoading]="sendSaving()"
+      [width]="720"
+      (visibleChange)="sendVisible.set($event)"
+      (confirm)="submitSend()"
+    >
+      <t-form [labelWidth]="120">
+        <t-form-item label="模板内容">
+          <t-textarea [ngModel]="sendTemplate()?.content ?? ''" [readonly]="true" />
+        </t-form-item>
+        <t-form-item label="收件邮箱">
+          <t-tag-input
+            placeholder="请输入收件邮箱，多个邮箱用回车分隔"
+            [value]="toMails()"
+            (valueChange)="onMailsChange('to', $event)"
+          />
+        </t-form-item>
+        <t-form-item label="抄送邮箱">
+          <t-tag-input
+            placeholder="请输入抄送邮箱，多个邮箱用回车分隔"
+            [value]="ccMails()"
+            (valueChange)="onMailsChange('cc', $event)"
+          />
+        </t-form-item>
+        <t-form-item label="密送邮箱">
+          <t-tag-input
+            placeholder="请输入密送邮箱，多个邮箱用回车分隔"
+            [value]="bccMails()"
+            (valueChange)="onMailsChange('bcc', $event)"
+          />
+        </t-form-item>
+        @for (param of sendTemplate()?.params ?? []; track param) {
+          <t-form-item [label]="'参数 {' + param + '}'">
+            <t-input
+              [placeholder]="'请输入 ' + param + ' 参数'"
+              [ngModel]="sendParams()[param] ?? ''"
+              (ngModelChange)="setSendParam(param, $event)"
+            />
+          </t-form-item>
+        }
+      </t-form>
+    </t-dialog>
   `,
 })
 export class MailTemplateListComponent extends CrudPage<MailTemplateRow, MailTemplateForm> {
@@ -243,19 +311,28 @@ export class MailTemplateListComponent extends CrudPage<MailTemplateRow, MailTem
   readonly queryStatus = signal<number | null>(null);
   readonly accountOptions = signal<{ label: string; value: number }[]>([]);
 
+  readonly sendVisible = signal(false);
+  readonly sendSaving = signal(false);
+  readonly sendTemplate = signal<MailTemplateRow | null>(null);
+  readonly toMails = signal<string[]>([]);
+  readonly ccMails = signal<string[]>([]);
+  readonly bccMails = signal<string[]>([]);
+  readonly sendParams = signal<Record<string, string>>({});
+
   readonly statusOptions = [
     { label: '开启', value: 0 },
     { label: '禁用', value: 1 },
   ];
 
   readonly columns: TableColumn[] = [
-    { colKey: 'code', title: '模板编码', width: 160 },
-    { colKey: 'name', title: '模板名称', width: 180 },
-    { colKey: 'accountId', title: '发送账号', width: 220 },
-    { colKey: 'title', title: '邮件标题', width: 220, ellipsis: true },
-    { colKey: 'status', title: '状态', width: 90 },
-    { colKey: 'createTime', title: '创建时间', width: 180 },
-    { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
+    { colKey: 'row-select', type: 'multiple', width: 46 },
+    { colKey: 'code', title: '模板编码', width: 150 },
+    { colKey: 'name', title: '模板名称', width: 170 },
+    { colKey: 'accountId', title: '发送账号', width: 210 },
+    { colKey: 'title', title: '邮件标题', width: 200, ellipsis: true },
+    { colKey: 'status', title: '状态', width: 80 },
+    { colKey: 'createTime', title: '创建时间', width: 170 },
+    { colKey: 'op', title: '操作', width: 180, fixed: 'right' },
   ];
 
   override emptyForm(): MailTemplateForm {
@@ -331,6 +408,77 @@ export class MailTemplateListComponent extends CrudPage<MailTemplateRow, MailTem
   override async edit(row: MailTemplateRow): Promise<void> {
     await this.ensureAccounts();
     await super.edit(row);
+  }
+
+  async openSend(row: MailTemplateRow): Promise<void> {
+    this.sendTemplate.set(null);
+    this.toMails.set([]);
+    this.ccMails.set([]);
+    this.bccMails.set([]);
+    this.sendParams.set({});
+    this.sendVisible.set(true);
+    try {
+      const result = await firstValueFrom(
+        this.http.get<ApiResult<MailTemplateRow>>('/admin-api/system/mail-template/get', {
+          params: { id: row.id },
+        }),
+      );
+      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取模版失败');
+      this.sendTemplate.set(result.data);
+      this.sendParams.set(
+        Object.fromEntries((result.data.params ?? []).map((param) => [param, ''])),
+      );
+    } catch (error) {
+      this.sendVisible.set(false);
+      this.message.error(this.errorText(error, '获取模版失败'));
+    }
+  }
+
+  onMailsChange(kind: 'to' | 'cc' | 'bcc', value: TagInputValue): void {
+    const mails = value.map(String).map((mail) => mail.trim()).filter(Boolean);
+    if (kind === 'to') this.toMails.set(mails);
+    else if (kind === 'cc') this.ccMails.set(mails);
+    else this.bccMails.set(mails);
+  }
+
+  setSendParam(param: string, value: string): void {
+    this.sendParams.update((params) => ({ ...params, [param]: value }));
+  }
+
+  async submitSend(): Promise<void> {
+    const template = this.sendTemplate();
+    if (!template) return;
+    if (!this.toMails().length) {
+      this.message.warning('请输入收件邮箱');
+      return;
+    }
+    const params = this.sendParams();
+    const missing = (template.params ?? []).find((param) => !params[param]?.trim());
+    if (missing) {
+      this.message.warning(`请填写参数 ${missing}`);
+      return;
+    }
+    this.sendSaving.set(true);
+    try {
+      const result = await firstValueFrom(
+        this.http.post<ApiResult<number>>('/admin-api/system/mail-template/send-mail', {
+          toMails: this.toMails(),
+          ccMails: this.ccMails(),
+          bccMails: this.bccMails(),
+          templateCode: template.code,
+          templateParams: params,
+        }),
+      );
+      if (result.code !== 0) throw new Error(result.msg ?? '发送失败');
+      this.message.success(
+        result.data ? `提交发送成功！发送结果见发送日志编号：${result.data}` : '提交发送成功',
+      );
+      this.sendVisible.set(false);
+    } catch (error) {
+      this.message.error(this.errorText(error, '发送失败'));
+    } finally {
+      this.sendSaving.set(false);
+    }
   }
 
   private async ensureAccounts(): Promise<void> {

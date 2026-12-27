@@ -18,6 +18,7 @@ import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, SmsTemplateRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface ChannelOption {
   id: number;
@@ -64,6 +65,7 @@ const EMPTY_FORM: SmsTemplateForm = {
     TInput,
     TSelect,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -71,9 +73,7 @@ const EMPTY_FORM: SmsTemplateForm = {
       <div class="page-header">
         <div>
           <h2 class="page-title">短信模板</h2>
-          <p class="page-subtitle">
-            真实后端 /system/sms-template 接口，维护验证码、通知、营销类短信模板。
-          </p>
+          <p class="page-subtitle">维护验证码、通知、营销类短信模板，支持测试发送。</p>
         </div>
         <t-button theme="primary" (click)="openCreate()">新增模板</t-button>
       </div>
@@ -112,6 +112,17 @@ const EMPTY_FORM: SmsTemplateForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button variant="outline" [loading]="exporting()" (click)="exportData()">
+            导出
+          </t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -126,6 +137,8 @@ const EMPTY_FORM: SmsTemplateForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="type" let-row>
@@ -141,6 +154,7 @@ const EMPTY_FORM: SmsTemplateForm = {
           </ng-template>
           <ng-template tTableCell="op" let-row>
             <t-button variant="text" theme="primary" (click)="edit(row)">编辑</t-button>
+            <t-button variant="text" theme="primary" (click)="openSend(row)">测试</t-button>
             <t-button variant="text" theme="danger" (click)="askDelete(row)">删除</t-button>
           </ng-template>
         </t-table>
@@ -240,6 +254,46 @@ const EMPTY_FORM: SmsTemplateForm = {
     >
       确认删除短信模板「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
+
+    <t-dialog
+      [visible]="sendVisible()"
+      header="测试发送"
+      [confirmBtn]="'发送'"
+      [confirmLoading]="sendSaving()"
+      (visibleChange)="sendVisible.set($event)"
+      (confirm)="submitSend()"
+    >
+      <t-form [labelWidth]="120">
+        <t-form-item label="模板内容">
+          <t-textarea [ngModel]="sendTemplate()?.content ?? ''" [readonly]="true" />
+        </t-form-item>
+        <t-form-item label="手机号">
+          <t-input
+            placeholder="请输入手机号"
+            [ngModel]="sendMobile()"
+            (ngModelChange)="sendMobile.set($event)"
+          />
+        </t-form-item>
+        @for (param of sendTemplate()?.params ?? []; track param) {
+          <t-form-item [label]="'参数 {' + param + '}'">
+            <t-input
+              [placeholder]="'请输入 ' + param + ' 参数'"
+              [ngModel]="sendParams()[param] ?? ''"
+              (ngModelChange)="setSendParam(param, $event)"
+            />
+          </t-form-item>
+        }
+      </t-form>
+    </t-dialog>
   `,
 })
 export class SmsTemplateListComponent extends CrudPage<SmsTemplateRow, SmsTemplateForm> {
@@ -253,6 +307,12 @@ export class SmsTemplateListComponent extends CrudPage<SmsTemplateRow, SmsTempla
 
   readonly channelOptions = signal<{ label: string; value: number }[]>([]);
 
+  readonly sendVisible = signal(false);
+  readonly sendSaving = signal(false);
+  readonly sendTemplate = signal<SmsTemplateRow | null>(null);
+  readonly sendMobile = signal('');
+  readonly sendParams = signal<Record<string, string>>({});
+
   readonly typeOptions = [
     { label: '验证码', value: 1 },
     { label: '通知', value: 2 },
@@ -265,14 +325,15 @@ export class SmsTemplateListComponent extends CrudPage<SmsTemplateRow, SmsTempla
   ];
 
   readonly columns: TableColumn[] = [
-    { colKey: 'code', title: '模板编码', width: 200 },
-    { colKey: 'name', title: '模板名称', width: 200 },
-    { colKey: 'type', title: '类型', width: 100 },
-    { colKey: 'channelCode', title: '渠道编码', width: 160 },
+    { colKey: 'row-select', type: 'multiple', width: 46 },
+    { colKey: 'code', title: '模板编码', width: 190 },
+    { colKey: 'name', title: '模板名称', width: 180 },
+    { colKey: 'type', title: '类型', width: 90 },
+    { colKey: 'channelCode', title: '渠道编码', width: 150 },
     { colKey: 'apiTemplateId', title: 'API 模板编号', width: 140 },
-    { colKey: 'status', title: '状态', width: 90 },
-    { colKey: 'createTime', title: '创建时间', width: 180 },
-    { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
+    { colKey: 'status', title: '状态', width: 80 },
+    { colKey: 'createTime', title: '创建时间', width: 170 },
+    { colKey: 'op', title: '操作', width: 180, fixed: 'right' },
   ];
 
   override emptyForm(): SmsTemplateForm {
@@ -346,6 +407,71 @@ export class SmsTemplateListComponent extends CrudPage<SmsTemplateRow, SmsTempla
   override async edit(row: SmsTemplateRow): Promise<void> {
     await this.ensureChannels();
     await super.edit(row);
+  }
+
+  async exportData(): Promise<void> {
+    await this.exportExcel('/admin-api/system/sms-template/export-excel', '短信模板列表.xlsx');
+  }
+
+  async openSend(row: SmsTemplateRow): Promise<void> {
+    this.sendTemplate.set(null);
+    this.sendMobile.set('');
+    this.sendParams.set({});
+    this.sendVisible.set(true);
+    try {
+      const result = await firstValueFrom(
+        this.http.get<ApiResult<SmsTemplateRow>>('/admin-api/system/sms-template/get', {
+          params: { id: row.id },
+        }),
+      );
+      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取模板失败');
+      this.sendTemplate.set(result.data);
+      this.sendParams.set(
+        Object.fromEntries((result.data.params ?? []).map((param) => [param, ''])),
+      );
+    } catch (error) {
+      this.sendVisible.set(false);
+      this.message.error(this.errorText(error, '获取模板失败'));
+    }
+  }
+
+  setSendParam(param: string, value: string): void {
+    this.sendParams.update((params) => ({ ...params, [param]: value }));
+  }
+
+  async submitSend(): Promise<void> {
+    const template = this.sendTemplate();
+    if (!template) return;
+    const mobile = this.sendMobile().trim();
+    if (!mobile) {
+      this.message.warning('请输入手机号');
+      return;
+    }
+    const params = this.sendParams();
+    const missing = (template.params ?? []).find((param) => !params[param]?.trim());
+    if (missing) {
+      this.message.warning(`请填写参数 ${missing}`);
+      return;
+    }
+    this.sendSaving.set(true);
+    try {
+      const result = await firstValueFrom(
+        this.http.post<ApiResult<number>>('/admin-api/system/sms-template/send-sms', {
+          mobile,
+          templateCode: template.code,
+          templateParams: params,
+        }),
+      );
+      if (result.code !== 0) throw new Error(result.msg ?? '发送失败');
+      this.message.success(
+        result.data ? `提交发送成功！发送结果见发送日志编号：${result.data}` : '提交发送成功',
+      );
+      this.sendVisible.set(false);
+    } catch (error) {
+      this.message.error(this.errorText(error, '发送失败'));
+    } finally {
+      this.sendSaving.set(false);
+    }
   }
 
   private async ensureChannels(): Promise<void> {

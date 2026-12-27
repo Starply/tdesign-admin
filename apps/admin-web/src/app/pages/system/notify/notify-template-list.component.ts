@@ -7,6 +7,7 @@ import {
   TForm,
   TFormItem,
   TInput,
+  TRadioGroup,
   TSelect,
   TTable,
   TTableCell,
@@ -14,16 +15,19 @@ import {
   TTextarea,
 } from '@tdesign-ng/components';
 import type {
+  RadioValue,
   SelectMultipleValue,
   SelectSingleValue,
   TableColumn,
 } from '@tdesign-ng/components';
+import { firstValueFrom } from 'rxjs';
 
 import { CrudPage } from '../../../core/crud-page';
 import { HasPermDirective } from '../../../core/has-permission.directive';
-import { NotifyTemplateRow } from '../../../core/models';
+import { ApiResult, NotifyTemplateRow, OptionRow } from '../../../core/models';
 import { DictLabelPipe } from '../../../shared/dict-label.pipe';
 import { DictSelectComponent } from '../../../shared/dict-select.component';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface NotifyTemplateForm {
   name: string;
@@ -60,11 +64,13 @@ const EMPTY_FORM: NotifyTemplateForm = {
     TForm,
     TFormItem,
     TInput,
+    TRadioGroup,
     TSelect,
     TTextarea,
     HasPermDirective,
     DictLabelPipe,
     DictSelectComponent,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -72,9 +78,7 @@ const EMPTY_FORM: NotifyTemplateForm = {
       <div class="page-header">
         <div>
           <h2 class="page-title">模板管理</h2>
-          <p class="page-subtitle">
-            真实后端 /system/notify-template 接口，维护站内信模板。
-          </p>
+          <p class="page-subtitle">维护站内信模板，支持按会员 / 管理员测试发送。</p>
         </div>
         <t-button
           *hasPerm="'system:notify-template:create'"
@@ -119,6 +123,15 @@ const EMPTY_FORM: NotifyTemplateForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            *hasPerm="'system:notify-template:delete'"
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -133,6 +146,8 @@ const EMPTY_FORM: NotifyTemplateForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="type" let-row>
@@ -154,6 +169,14 @@ const EMPTY_FORM: NotifyTemplateForm = {
               (click)="edit(row)"
             >
               编辑
+            </t-button>
+            <t-button
+              *hasPerm="'system:notify-template:update'"
+              variant="text"
+              theme="primary"
+              (click)="openSend(row)"
+            >
+              测试
             </t-button>
             <t-button
               *hasPerm="'system:notify-template:delete'"
@@ -253,6 +276,65 @@ const EMPTY_FORM: NotifyTemplateForm = {
     >
       确认删除站内信模板「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
+
+    <t-dialog
+      [visible]="sendVisible()"
+      header="测试发送"
+      [confirmBtn]="'发送'"
+      [confirmLoading]="sendSaving()"
+      (visibleChange)="sendVisible.set($event)"
+      (confirm)="submitSend()"
+    >
+      <t-form [labelWidth]="110">
+        <t-form-item label="模板内容">
+          <t-textarea [ngModel]="sendTemplate()?.content ?? ''" [readonly]="true" />
+        </t-form-item>
+        <t-form-item label="用户类型">
+          <t-radio-group
+            [options]="userTypeOptions"
+            [value]="sendUserType()"
+            (valueChange)="onSendUserTypeChange($event)"
+          />
+        </t-form-item>
+        @if (sendUserType() === 1) {
+          <t-form-item label="接收人ID">
+            <t-input
+              type="number"
+              placeholder="请输入接收人用户编号"
+              [ngModel]="sendUserId()"
+              (ngModelChange)="onSendUserIdInput($event)"
+            />
+          </t-form-item>
+        } @else {
+          <t-form-item label="接收人">
+            <t-select
+              placeholder="请选择接收人"
+              [options]="userOptions()"
+              [value]="sendUserId()"
+              (valueChange)="sendUserId.set(asNumber($event))"
+            />
+          </t-form-item>
+        }
+        @for (param of sendTemplate()?.params ?? []; track param) {
+          <t-form-item [label]="'参数 {' + param + '}'">
+            <t-input
+              [placeholder]="'请输入 ' + param + ' 参数'"
+              [ngModel]="sendParams()[param] ?? ''"
+              (ngModelChange)="setSendParam(param, $event)"
+            />
+          </t-form-item>
+        }
+      </t-form>
+    </t-dialog>
   `,
 })
 export class NotifyTemplateListComponent extends CrudPage<
@@ -267,19 +349,32 @@ export class NotifyTemplateListComponent extends CrudPage<
   readonly queryType = signal<number | null>(null);
   readonly queryStatus = signal<number | null>(null);
 
+  readonly sendVisible = signal(false);
+  readonly sendSaving = signal(false);
+  readonly sendTemplate = signal<NotifyTemplateRow | null>(null);
+  readonly sendUserType = signal(1);
+  readonly sendUserId = signal<number | null>(null);
+  readonly sendParams = signal<Record<string, string>>({});
+  readonly userOptions = signal<OptionRow[]>([]);
+  readonly userTypeOptions = [
+    { label: '会员', value: 1 },
+    { label: '管理员', value: 2 },
+  ];
+
   readonly statusOptions = [
     { label: '开启', value: 0 },
     { label: '禁用', value: 1 },
   ];
 
   readonly columns: TableColumn[] = [
-    { colKey: 'code', title: '模板编码', width: 200 },
-    { colKey: 'name', title: '模板名称', width: 200 },
-    { colKey: 'nickname', title: '发送人名称', width: 160 },
-    { colKey: 'type', title: '类型', width: 100 },
-    { colKey: 'status', title: '状态', width: 90 },
-    { colKey: 'createTime', title: '创建时间', width: 180 },
-    { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
+    { colKey: 'row-select', type: 'multiple', width: 46 },
+    { colKey: 'code', title: '模板编码', width: 190 },
+    { colKey: 'name', title: '模板名称', width: 190 },
+    { colKey: 'nickname', title: '发送人名称', width: 150 },
+    { colKey: 'type', title: '类型', width: 90 },
+    { colKey: 'status', title: '状态', width: 80 },
+    { colKey: 'createTime', title: '创建时间', width: 170 },
+    { colKey: 'op', title: '操作', width: 180, fixed: 'right' },
   ];
 
   override emptyForm(): NotifyTemplateForm {
@@ -349,5 +444,94 @@ export class NotifyTemplateListComponent extends CrudPage<
   onFormTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
     const single = Array.isArray(value) ? value[0] : value;
     this.patchForm('type', single == null || single === '' ? 1 : Number(single));
+  }
+
+  async openSend(row: NotifyTemplateRow): Promise<void> {
+    this.sendTemplate.set(null);
+    this.sendUserType.set(1);
+    this.sendUserId.set(null);
+    this.sendParams.set({});
+    this.sendVisible.set(true);
+    try {
+      const [detailResult, usersResult] = await Promise.all([
+        firstValueFrom(
+          this.http.get<ApiResult<NotifyTemplateRow>>('/admin-api/system/notify-template/get', {
+            params: { id: row.id },
+          }),
+        ),
+        firstValueFrom(
+          this.http.get<ApiResult<Array<{ id: number; nickname: string; username?: string }>>>(
+            '/admin-api/system/user/simple-list',
+          ),
+        ),
+      ]);
+      if (detailResult.code !== 0 || !detailResult.data) {
+        throw new Error(detailResult.msg ?? '获取模板失败');
+      }
+      this.sendTemplate.set(detailResult.data);
+      this.sendParams.set(
+        Object.fromEntries((detailResult.data.params ?? []).map((param) => [param, ''])),
+      );
+      if (usersResult.code === 0) {
+        this.userOptions.set(
+          (usersResult.data ?? []).map((user) => ({
+            label: user.nickname || user.username || String(user.id),
+            value: user.id,
+          })),
+        );
+      }
+    } catch (error) {
+      this.sendVisible.set(false);
+      this.message.error(this.errorText(error, '获取模板失败'));
+    }
+  }
+
+  onSendUserTypeChange(value: RadioValue): void {
+    this.sendUserType.set(Number(value) === 2 ? 2 : 1);
+    this.sendUserId.set(null);
+  }
+
+  onSendUserIdInput(value: string | number): void {
+    const text = String(value ?? '').trim();
+    this.sendUserId.set(text ? Number(text) : null);
+  }
+
+  setSendParam(param: string, value: string): void {
+    this.sendParams.update((params) => ({ ...params, [param]: value }));
+  }
+
+  async submitSend(): Promise<void> {
+    const template = this.sendTemplate();
+    if (!template) return;
+    const userId = this.sendUserId();
+    if (userId == null || Number.isNaN(userId) || userId <= 0) {
+      this.message.warning('请输入或选择接收人');
+      return;
+    }
+    const params = this.sendParams();
+    const missing = (template.params ?? []).find((param) => !params[param]?.trim());
+    if (missing) {
+      this.message.warning(`请填写参数 ${missing}`);
+      return;
+    }
+    this.sendSaving.set(true);
+    try {
+      const result = await firstValueFrom(
+        this.http.post<ApiResult<number>>('/admin-api/system/notify-template/send-notify', {
+          userId,
+          templateCode: template.code,
+          templateParams: params,
+        }),
+      );
+      if (result.code !== 0) throw new Error(result.msg ?? '发送失败');
+      this.message.success(
+        result.data ? `提交发送成功！发送结果见发送日志编号：${result.data}` : '提交发送成功',
+      );
+      this.sendVisible.set(false);
+    } catch (error) {
+      this.message.error(this.errorText(error, '发送失败'));
+    } finally {
+      this.sendSaving.set(false);
+    }
   }
 }

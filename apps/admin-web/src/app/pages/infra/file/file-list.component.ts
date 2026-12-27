@@ -20,10 +20,21 @@ import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, FileRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 @Component({
   selector: 'app-infra-file-list',
-  imports: [FormsModule, DatePipe, TButton, TTable, TTableCell, TTag, TDialog, TInput],
+  imports: [
+    FormsModule,
+    DatePipe,
+    TButton,
+    TTable,
+    TTableCell,
+    TTag,
+    TDialog,
+    TInput,
+    BatchDeleteDialogComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page">
@@ -58,6 +69,14 @@ import { ApiResult, FileRow } from '../../../core/models';
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -72,6 +91,8 @@ import { ApiResult, FileRow } from '../../../core/models';
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="type" let-row>
@@ -103,6 +124,15 @@ import { ApiResult, FileRow } from '../../../core/models';
     >
       确认删除文件「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
   styles: [
     `
@@ -128,6 +158,7 @@ export class InfraFileListComponent extends CrudPage<FileRow, Record<string, nev
   readonly queryPath = signal('');
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'id', title: '文件编号', width: 210, ellipsis: true },
     { colKey: 'name', title: '文件名', width: 220, ellipsis: true },
     { colKey: 'path', title: '文件路径', width: 240, ellipsis: true },

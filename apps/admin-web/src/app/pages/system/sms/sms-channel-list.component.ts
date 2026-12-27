@@ -17,6 +17,7 @@ import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
 import { SmsChannelRow } from '../../../core/models';
+import { BatchDeleteDialogComponent } from '../../../ui/batch-delete-dialog.component';
 
 interface SmsChannelForm {
   signature: string;
@@ -51,6 +52,7 @@ const EMPTY_FORM: SmsChannelForm = {
     TInput,
     TSelect,
     TTextarea,
+    BatchDeleteDialogComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -91,6 +93,14 @@ const EMPTY_FORM: SmsChannelForm = {
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
+          <t-button
+            variant="outline"
+            theme="danger"
+            [disabled]="!selectedRowKeys().length"
+            (click)="askBatchDelete()"
+          >
+            批量删除
+          </t-button>
           <span class="spacer"></span>
           <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
@@ -105,6 +115,8 @@ const EMPTY_FORM: SmsChannelForm = {
           [loading]="loading()"
           [pagination]="pagination()"
           [disableDataPage]="true"
+          [selectedRowKeys]="selectedRowKeys()"
+          (selectChange)="onSelectChange($event)"
           (pageChange)="onPageChange($event)"
         >
           <ng-template tTableCell="status" let-row>
@@ -193,6 +205,15 @@ const EMPTY_FORM: SmsChannelForm = {
     >
       确认删除短信渠道「{{ pendingDelete()?.signature }}」吗？渠道下的短信模板需先清理。
     </t-dialog>
+
+    <app-batch-delete-dialog
+      [visible]="batchDeleteVisible()"
+      [entityName]="entityName"
+      [count]="selectedRowKeys().length"
+      [loading]="batchDeleting()"
+      (visibleChange)="batchDeleteVisible.set($event)"
+      (confirm)="confirmBatchDelete()"
+    />
   `,
 })
 export class SmsChannelListComponent extends CrudPage<SmsChannelRow, SmsChannelForm> {
@@ -209,6 +230,7 @@ export class SmsChannelListComponent extends CrudPage<SmsChannelRow, SmsChannelF
   ];
 
   readonly columns: TableColumn[] = [
+    { colKey: 'row-select', type: 'multiple', width: 46 },
     { colKey: 'signature', title: '短信签名', width: 160 },
     { colKey: 'code', title: '渠道编码', width: 160 },
     { colKey: 'status', title: '状态', width: 90 },
