@@ -112,7 +112,7 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
           }
         </ng-template>
 
-        <div class="sidebar__footer">PoC · tdesign-ng 0.3.0</div>
+        <div class="sidebar__footer">PoC · tdesign-ng 0.5.0</div>
       </t-aside>
 
       @if (mobileOpen()) {

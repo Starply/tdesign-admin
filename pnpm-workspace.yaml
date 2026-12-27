@@ -8,6 +8,6 @@ allowBuilds:
   msgpackr-extract: true
 
 minimumReleaseAgeExclude:
-  - '@tdesign-ng/components@0.3.0'
-  - '@tdesign-ng/icons@0.3.0'
-  - '@tdesign-ng/styles@0.3.0'
+  - '@tdesign-ng/components@0.5.0'
+  - '@tdesign-ng/icons@0.5.0'
+  - '@tdesign-ng/styles@0.5.0'
