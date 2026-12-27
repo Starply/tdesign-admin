@@ -1,33 +1,21 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSwitch,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type {
-  SwitchValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, MailAccountRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { MailAccountRow } from '../../../core/models';
 
 interface MailAccountForm {
   mail: string;
@@ -36,6 +24,8 @@ interface MailAccountForm {
   host: string;
   port: number | null;
   sslEnable: boolean;
+  starttlsEnable: boolean;
+  timeout: number | null;
 }
 
 const EMPTY_FORM: MailAccountForm = {
@@ -45,6 +35,8 @@ const EMPTY_FORM: MailAccountForm = {
   host: '',
   port: 465,
   sslEnable: true,
+  starttlsEnable: true,
+  timeout: 10000,
 };
 
 @Component({
@@ -93,7 +85,7 @@ const EMPTY_FORM: MailAccountForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -172,7 +164,22 @@ const EMPTY_FORM: MailAccountForm = {
         <t-form-item label="SSL" name="sslEnable">
           <t-switch
             [value]="form().sslEnable"
-            (valueChange)="onSslChange($event)"
+            (valueChange)="patchForm('sslEnable', $event === true)"
+          />
+        </t-form-item>
+        <t-form-item label="STARTTLS" name="starttlsEnable">
+          <t-switch
+            [value]="form().starttlsEnable"
+            (valueChange)="patchForm('starttlsEnable', $event === true)"
+          />
+        </t-form-item>
+        <t-form-item label="超时(ms)" name="timeout">
+          <t-input
+            name="timeout"
+            type="number"
+            placeholder="如 10000"
+            [ngModel]="form().timeout"
+            (ngModelChange)="onTimeoutChange($event)"
           />
         </t-form-item>
       </t-form>
@@ -190,31 +197,11 @@ const EMPTY_FORM: MailAccountForm = {
     </t-dialog>
   `,
 })
-export class MailAccountListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<MailAccountRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class MailAccountListComponent extends CrudPage<MailAccountRow, MailAccountForm> {
+  protected readonly pageUrl = '/admin-api/system/mail-account/page';
+  protected readonly entityName = '账号';
 
   readonly queryMail = signal('');
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<MailAccountRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<MailAccountForm>({ ...EMPTY_FORM });
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'mail', title: '邮箱', width: 220 },
@@ -226,146 +213,48 @@ export class MailAccountListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): MailAccountForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<MailAccountRow>>>(
-          '/admin-api/system/mail-account/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              mail: this.queryMail().trim(),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载邮箱账号失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return { mail: this.queryMail().trim() };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  toForm(account: MailAccountRow): MailAccountForm {
+    return {
+      mail: account.mail,
+      username: account.username,
+      password: account.password ?? '',
+      host: account.host,
+      port: account.port,
+      sslEnable: account.sslEnable,
+      starttlsEnable: account.starttlsEnable ?? true,
+      timeout: account.timeout ?? 10000,
+    };
   }
 
-  reset(): void {
+  protected override toPayload(form: MailAccountForm): Record<string, unknown> {
+    return {
+      mail: form.mail.trim(),
+      username: form.username.trim(),
+      password: form.password,
+      host: form.host.trim(),
+      port: form.port ?? 465,
+      sslEnable: form.sslEnable,
+      starttlsEnable: form.starttlsEnable,
+      timeout: form.timeout ?? 10000,
+    };
+  }
+
+  protected override validateForm(form: MailAccountForm): string | null {
+    return form.mail.trim() && form.username.trim() && form.host.trim()
+      ? null
+      : '邮箱、用户名、SMTP 主机不能为空';
+  }
+
+  protected override resetQuery(): void {
     this.queryMail.set('');
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: MailAccountRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<MailAccountRow>>('/admin-api/system/mail-account/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取账号失败');
-      const account = result.data;
-      this.editingId.set(account.id);
-      this.form.set({
-        mail: account.mail,
-        username: account.username,
-        password: account.password ?? '',
-        host: account.host,
-        port: account.port,
-        sslEnable: account.sslEnable,
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取账号失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.mail.trim() || !form.username.trim() || !form.host.trim()) {
-      this.message.warning('邮箱、用户名、SMTP 主机不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        mail: form.mail.trim(),
-        username: form.username.trim(),
-        password: form.password,
-        host: form.host.trim(),
-        port: form.port ?? 465,
-        sslEnable: form.sslEnable,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/mail-account/update'
-            : '/admin-api/system/mail-account/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新账号' : '已新增账号');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: MailAccountRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/mail-account/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除账号');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
   }
 
   onPortChange(value: string | number): void {
@@ -373,20 +262,8 @@ export class MailAccountListComponent implements OnInit {
     this.patchForm('port', Number.isFinite(port) && port > 0 ? port : null);
   }
 
-  onSslChange(value: SwitchValue): void {
-    this.patchForm('sslEnable', value === true);
-  }
-
-  patchForm<K extends keyof MailAccountForm>(key: K, value: MailAccountForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
+  onTimeoutChange(value: string | number): void {
+    const timeout = Number(value);
+    this.patchForm('timeout', Number.isFinite(timeout) && timeout > 0 ? timeout : null);
   }
 }
