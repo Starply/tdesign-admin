@@ -4,6 +4,7 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -13,14 +14,18 @@ import {
   TButton,
   TCheckbox,
   TDivider,
+  TDropdown,
   TInput,
   TMessageService,
   TQRCode,
   TTag,
 } from '@tdesign-ng/components';
+import type { DropdownClickEvent, DropdownOption } from '@tdesign-ng/components';
 
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
+import { I18nService } from '../../core/i18n.service';
+import type { LocaleCode } from '../../core/i18n.service';
 import { ThemeService } from '../../core/theme.service';
 
 const USERNAME_KEY = 'tdesign-admin.login.username';
@@ -30,7 +35,7 @@ type LoginMode = 'login' | 'mobile' | 'qrcode' | 'register' | 'reset' | 'sso';
 
 interface SocialItem {
   type: number;
-  label: string;
+  labelKey: string;
   short: string;
   color: string;
 }
@@ -68,7 +73,7 @@ function isUnauthorized(error: unknown): boolean {
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, TButton, TCheckbox, TDivider, TInput, TQRCode, TTag],
+  imports: [FormsModule, TButton, TCheckbox, TDivider, TDropdown, TInput, TQRCode, TTag],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="auth-page">
@@ -76,42 +81,54 @@ function isUnauthorized(error: unknown): boolean {
         <div class="auth-hero__brand">
           <span class="auth-logo">Y</span>
           <div>
-            <div class="auth-brand">芋道管理后台</div>
+            <div class="auth-brand">{{ t('login.brand') }}</div>
             <div class="auth-brand__sub">Angular 22 · tdesign-ng</div>
           </div>
         </div>
 
         <div class="auth-hero__body">
-          <h1>欢迎使用<br />芋道管理系统</h1>
-          <p>接通真实 Java 后端、后端菜单驱动路由，统一 CRUD 与多页签等框架能力已就绪。</p>
+          <h1>{{ t('login.heroTitle') }}</h1>
+          <p>{{ t('login.heroDesc') }}</p>
           <ul>
-            <li>账号密码 / 手机短信登录</li>
-            <li>二维码扫码 / 第三方社交登录</li>
-            <li>注册、找回密码与 OAuth2 授权</li>
+            <li>{{ t('login.heroPoint1') }}</li>
+            <li>{{ t('login.heroPoint2') }}</li>
+            <li>{{ t('login.heroPoint3') }}</li>
           </ul>
         </div>
 
-        <div class="auth-hero__footer">© 2026 芋道管理后台 · Angular 版</div>
+        <div class="auth-hero__footer">{{ t('login.footer') }}</div>
       </section>
 
       <section class="auth-panel">
         <div class="auth-panel__top">
-          <t-tag theme="success" variant="light">{{ tenantName().trim() || '未填写租户' }}</t-tag>
+          <t-tag theme="success" variant="light">
+            {{ tenantName().trim() || t('login.noTenant') }}
+          </t-tag>
+          <t-dropdown
+            [options]="localeDropdownOptions()"
+            trigger="click"
+            placement="bottom-right"
+            (click)="onLocaleAction($event)"
+          >
+            <t-button variant="text" theme="default">
+              {{ locale() === 'en' ? 'English' : '简体中文' }}
+            </t-button>
+          </t-dropdown>
           <t-button variant="text" theme="default" (click)="toggleDark()">
-            {{ dark() ? '亮色模式' : '暗色模式' }}
+            {{ dark() ? t('layout.lightMode') : t('layout.darkMode') }}
           </t-button>
         </div>
 
         <div class="auth-form">
           @switch (mode()) {
             @case ('login') {
-              <h2 class="auth-title">欢迎回来</h2>
-              <p class="auth-desc">请使用租户账号登录，登录后按权限加载菜单。</p>
+              <h2 class="auth-title">{{ t('login.welcome') }}</h2>
+              <p class="auth-desc">{{ t('login.welcomeDesc') }}</p>
 
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入租户名称"
+                  [placeholder]="t('login.tenantPlaceholder')"
                   autocomplete="organization"
                   [ngModel]="tenantName()"
                   (ngModelChange)="tenantName.set($event)"
@@ -120,7 +137,7 @@ function isUnauthorized(error: unknown): boolean {
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入账号"
+                  [placeholder]="t('login.usernamePlaceholder')"
                   autocomplete="username"
                   autofocus
                   [ngModel]="username()"
@@ -131,7 +148,7 @@ function isUnauthorized(error: unknown): boolean {
                 <t-input
                   size="large"
                   type="password"
-                  placeholder="请输入密码"
+                  [placeholder]="t('login.passwordPlaceholder')"
                   autocomplete="current-password"
                   [ngModel]="password()"
                   (ngModelChange)="password.set($event)"
@@ -141,12 +158,12 @@ function isUnauthorized(error: unknown): boolean {
 
               <div class="auth-options">
                 <t-checkbox
-                  label="记住账号"
+                  [label]="t('login.remember')"
                   [checked]="remember()"
                   (checkedChange)="remember.set($event)"
                 />
                 <t-button variant="text" theme="primary" size="small" (click)="setMode('reset')">
-                  忘记密码？
+                  {{ t('login.forgot') }}
                 </t-button>
               </div>
 
@@ -157,29 +174,29 @@ function isUnauthorized(error: unknown): boolean {
                 [loading]="loading()"
                 (click)="login()"
               >
-                登 录
+                {{ t('login.loginButton') }}
               </t-button>
 
               <div class="auth-secondary-actions">
                 <t-button size="medium" [disabled]="loading()" (click)="setMode('mobile')">
-                  手机登录
+                  {{ t('login.mobileButton') }}
                 </t-button>
                 <t-button size="medium" [disabled]="loading()" (click)="setMode('qrcode')">
-                  二维码登录
+                  {{ t('login.qrcodeButton') }}
                 </t-button>
                 <t-button size="medium" [disabled]="loading()" (click)="setMode('register')">
-                  注册账号
+                  {{ t('login.registerButton') }}
                 </t-button>
               </div>
 
-              <t-divider>其他登录</t-divider>
+              <t-divider>{{ t('login.otherLogin') }}</t-divider>
               <div class="social-row">
-                @for (item of socialList; track item.label) {
+                @for (item of socialList; track item.type + item.labelKey) {
                   <button
                     type="button"
                     class="social-btn"
-                    [title]="item.label"
-                    [attr.aria-label]="item.label"
+                    [title]="t(item.labelKey)"
+                    [attr.aria-label]="t(item.labelKey)"
                     [style.color]="item.color"
                     [disabled]="loading()"
                     (click)="socialLogin(item)"
@@ -191,23 +208,23 @@ function isUnauthorized(error: unknown): boolean {
 
               <div class="auth-hint">
                 <div>
-                  演示账号：<strong>admin</strong> / <strong>admin123</strong>
+                  {{ t('login.demoAccount') }}：<strong>admin</strong> / <strong>admin123</strong>
                   <t-button variant="text" theme="primary" size="small" (click)="fillDemo()">
-                    一键填入
+                    {{ t('login.fillDemo') }}
                   </t-button>
                 </div>
-                <div>需先启动后端服务（默认 http://127.0.0.1:48080）。</div>
+                <div>{{ t('login.backendHint') }}</div>
               </div>
             }
 
             @case ('mobile') {
-              <h2 class="auth-title">手机登录</h2>
-              <p class="auth-desc">使用绑定手机号和短信验证码快速登录。</p>
+              <h2 class="auth-title">{{ t('login.mobileTitle') }}</h2>
+              <p class="auth-desc">{{ t('login.mobileDesc') }}</p>
 
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入租户名称"
+                  [placeholder]="t('login.tenantPlaceholder')"
                   [ngModel]="tenantName()"
                   (ngModelChange)="tenantName.set($event)"
                 />
@@ -215,7 +232,7 @@ function isUnauthorized(error: unknown): boolean {
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入手机号"
+                  [placeholder]="t('login.mobilePlaceholder')"
                   autocomplete="tel"
                   [ngModel]="mobile()"
                   (ngModelChange)="mobile.set($event)"
@@ -224,7 +241,7 @@ function isUnauthorized(error: unknown): boolean {
               <div class="field code-row">
                 <t-input
                   size="large"
-                  placeholder="请输入验证码"
+                  [placeholder]="t('login.codePlaceholder')"
                   autocomplete="one-time-code"
                   [ngModel]="smsCode()"
                   (ngModelChange)="smsCode.set($event)"
@@ -237,7 +254,11 @@ function isUnauthorized(error: unknown): boolean {
                   [disabled]="mobileCountdown() > 0"
                   (click)="sendMobileCode()"
                 >
-                  {{ mobileCountdown() > 0 ? mobileCountdown() + ' 秒' : '获取验证码' }}
+                  {{
+                    mobileCountdown() > 0
+                      ? t('login.resendCode', { n: mobileCountdown() })
+                      : t('login.getSmsCode')
+                  }}
                 </t-button>
               </div>
 
@@ -248,7 +269,7 @@ function isUnauthorized(error: unknown): boolean {
                 [loading]="loading()"
                 (click)="loginBySms()"
               >
-                登 录
+                {{ t('login.loginButton') }}
               </t-button>
               <t-button
                 class="back-btn"
@@ -257,13 +278,13 @@ function isUnauthorized(error: unknown): boolean {
                 [disabled]="loading()"
                 (click)="setMode('login')"
               >
-                返回账号登录
+                {{ t('login.backLogin') }}
               </t-button>
             }
 
             @case ('qrcode') {
-              <h2 class="auth-title">扫码登录</h2>
-              <p class="auth-desc">请使用管理后台手机端扫一扫，并确认登录。</p>
+              <h2 class="auth-title">{{ t('login.qrcodeTitle') }}</h2>
+              <p class="auth-desc">{{ t('login.qrcodeDesc') }}</p>
 
               <div class="qr-card">
                 <t-qrcode
@@ -275,28 +296,32 @@ function isUnauthorized(error: unknown): boolean {
                 @if (qrError()) {
                   <p class="qr-tip qr-tip--error">{{ qrError() }}</p>
                   <t-button variant="outline" size="small" (click)="startQrcode()">
-                    刷新二维码
+                    {{ t('login.refreshQrcode') }}
                   </t-button>
                 } @else {
                   <p class="qr-tip">
-                    {{ qrTicket() ? '二维码有效期 ' + qrTicket()!.expiresIn + ' 秒' : '正在生成二维码…' }}
+                    {{
+                      qrTicket()
+                        ? t('login.qrcodeExpires', { n: qrTicket()!.expiresIn })
+                        : t('login.qrcodeGenerating')
+                    }}
                   </p>
                 }
               </div>
 
               <t-button class="back-btn" size="large" block (click)="setMode('login')">
-                返回账号登录
+                {{ t('login.backLogin') }}
               </t-button>
             }
 
             @case ('register') {
-              <h2 class="auth-title">注册账号</h2>
-              <p class="auth-desc">填写账号信息，注册成功后自动登录系统。</p>
+              <h2 class="auth-title">{{ t('login.registerTitle') }}</h2>
+              <p class="auth-desc">{{ t('login.registerDesc') }}</p>
 
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入租户名称"
+                  [placeholder]="t('login.tenantPlaceholder')"
                   [ngModel]="tenantName()"
                   (ngModelChange)="tenantName.set($event)"
                 />
@@ -304,7 +329,7 @@ function isUnauthorized(error: unknown): boolean {
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入账号（4-30 位数字或字母）"
+                  [placeholder]="t('login.registerUsernamePlaceholder')"
                   autocomplete="username"
                   [ngModel]="regUsername()"
                   (ngModelChange)="regUsername.set($event)"
@@ -313,7 +338,7 @@ function isUnauthorized(error: unknown): boolean {
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入昵称"
+                  [placeholder]="t('login.nicknamePlaceholder')"
                   [ngModel]="regNickname()"
                   (ngModelChange)="regNickname.set($event)"
                 />
@@ -322,7 +347,7 @@ function isUnauthorized(error: unknown): boolean {
                 <t-input
                   size="large"
                   type="password"
-                  placeholder="请输入密码（4-16 位）"
+                  [placeholder]="t('login.registerPasswordPlaceholder')"
                   autocomplete="new-password"
                   [ngModel]="regPassword()"
                   (ngModelChange)="regPassword.set($event)"
@@ -332,7 +357,7 @@ function isUnauthorized(error: unknown): boolean {
                 <t-input
                   size="large"
                   type="password"
-                  placeholder="请再次输入密码"
+                  [placeholder]="t('login.confirmPasswordPlaceholder')"
                   autocomplete="new-password"
                   [ngModel]="regConfirm()"
                   (ngModelChange)="regConfirm.set($event)"
@@ -347,7 +372,7 @@ function isUnauthorized(error: unknown): boolean {
                 [loading]="loading()"
                 (click)="register()"
               >
-                注 册
+                {{ t('login.registerSubmit') }}
               </t-button>
               <t-button
                 class="back-btn"
@@ -356,18 +381,18 @@ function isUnauthorized(error: unknown): boolean {
                 [disabled]="loading()"
                 (click)="setMode('login')"
               >
-                已有账号？返回登录
+                {{ t('login.hasAccount') }}
               </t-button>
             }
 
             @case ('reset') {
-              <h2 class="auth-title">忘记密码</h2>
-              <p class="auth-desc">通过绑定手机号接收验证码重置登录密码。</p>
+              <h2 class="auth-title">{{ t('login.resetTitle') }}</h2>
+              <p class="auth-desc">{{ t('login.resetDesc') }}</p>
 
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入租户名称"
+                  [placeholder]="t('login.tenantPlaceholder')"
                   [ngModel]="tenantName()"
                   (ngModelChange)="tenantName.set($event)"
                 />
@@ -375,7 +400,7 @@ function isUnauthorized(error: unknown): boolean {
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入手机号"
+                  [placeholder]="t('login.mobilePlaceholder')"
                   autocomplete="tel"
                   [ngModel]="resetMobile()"
                   (ngModelChange)="resetMobile.set($event)"
@@ -384,7 +409,7 @@ function isUnauthorized(error: unknown): boolean {
               <div class="field code-row">
                 <t-input
                   size="large"
-                  placeholder="请输入验证码"
+                  [placeholder]="t('login.codePlaceholder')"
                   autocomplete="one-time-code"
                   [ngModel]="resetCode()"
                   (ngModelChange)="resetCode.set($event)"
@@ -396,14 +421,18 @@ function isUnauthorized(error: unknown): boolean {
                   [disabled]="resetCountdown() > 0"
                   (click)="sendResetCode()"
                 >
-                  {{ resetCountdown() > 0 ? resetCountdown() + ' 秒' : '获取验证码' }}
+                  {{
+                    resetCountdown() > 0
+                      ? t('login.resendCode', { n: resetCountdown() })
+                      : t('login.getSmsCode')
+                  }}
                 </t-button>
               </div>
               <div class="field">
                 <t-input
                   size="large"
                   type="password"
-                  placeholder="请输入新密码（4-16 位）"
+                  [placeholder]="t('login.newPasswordPlaceholder')"
                   autocomplete="new-password"
                   [ngModel]="resetPassword()"
                   (ngModelChange)="resetPassword.set($event)"
@@ -413,7 +442,7 @@ function isUnauthorized(error: unknown): boolean {
                 <t-input
                   size="large"
                   type="password"
-                  placeholder="请再次输入新密码"
+                  [placeholder]="t('login.confirmNewPasswordPlaceholder')"
                   autocomplete="new-password"
                   [ngModel]="resetConfirm()"
                   (ngModelChange)="resetConfirm.set($event)"
@@ -428,7 +457,7 @@ function isUnauthorized(error: unknown): boolean {
                 [loading]="loading()"
                 (click)="submitResetPassword()"
               >
-                重置密码
+                {{ t('login.resetSubmit') }}
               </t-button>
               <t-button
                 class="back-btn"
@@ -437,24 +466,28 @@ function isUnauthorized(error: unknown): boolean {
                 [disabled]="loading()"
                 (click)="setMode('login')"
               >
-                返回账号登录
+                {{ t('login.backLogin') }}
               </t-button>
             }
 
             @case ('sso') {
-              <h2 class="auth-title">授权登录</h2>
+              <h2 class="auth-title">{{ t('login.ssoTitle') }}</h2>
               @if (ssoError()) {
                 <p class="auth-desc">{{ ssoError() }}</p>
-                <t-button size="large" block (click)="setMode('login')">返回登录</t-button>
+                <t-button size="large" block (click)="setMode('login')">
+                  {{ t('login.backLoginShort') }}
+                </t-button>
               } @else {
-                <p class="auth-desc">此第三方应用请求获得以下权限：</p>
+                <p class="auth-desc">{{ t('login.ssoDesc') }}</p>
                 <div class="sso-client">
-                  <span class="sso-logo">{{ (ssoClient()?.name || '应').slice(0, 1) }}</span>
-                  <span class="sso-name">{{ ssoClient()?.name || '正在加载应用信息…' }}</span>
+                  <span class="sso-logo">{{ (ssoClient()?.name || 'A').slice(0, 1) }}</span>
+                  <span class="sso-name">
+                    {{ ssoClient()?.name || t('login.ssoClientLoading') }}
+                  </span>
                 </div>
 
                 @if (ssoLoading()) {
-                  <p class="auth-desc">正在加载授权信息…</p>
+                  <p class="auth-desc">{{ t('login.ssoLoading') }}</p>
                 } @else {
                   <div class="sso-scopes">
                     @for (scope of ssoScopes(); track scope) {
@@ -472,14 +505,14 @@ function isUnauthorized(error: unknown): boolean {
                       [loading]="ssoSubmitting()"
                       (click)="authorizeSso(true)"
                     >
-                      同意授权
+                      {{ t('login.ssoApprove') }}
                     </t-button>
                     <t-button
                       size="large"
                       [disabled]="ssoSubmitting()"
                       (click)="authorizeSso(false)"
                     >
-                      拒绝
+                      {{ t('login.ssoReject') }}
                     </t-button>
                   </div>
                 }
@@ -489,9 +522,13 @@ function isUnauthorized(error: unknown): boolean {
         </div>
 
         <div class="auth-panel__footer">
-          <a href="https://doc.iocoder.cn/" target="_blank" rel="noopener">开发指南</a>
+          <a href="https://doc.iocoder.cn/" target="_blank" rel="noopener">
+            {{ t('login.devGuide') }}
+          </a>
           <span>·</span>
-          <a href="https://doc.iocoder.cn/video/" target="_blank" rel="noopener">视频教程</a>
+          <a href="https://doc.iocoder.cn/video/" target="_blank" rel="noopener">
+            {{ t('login.videoGuide') }}
+          </a>
           <span>·</span>
           <span>v0.1.0</span>
         </div>
@@ -820,11 +857,18 @@ function isUnauthorized(error: unknown): boolean {
 export class LoginComponent implements OnInit {
   private readonly auth = inject(AuthService);
   private readonly theme = inject(ThemeService);
+  private readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly message = inject(TMessageService);
   private readonly destroyRef = inject(DestroyRef);
 
+  readonly t = (key: string, params?: Record<string, string | number>) =>
+    this.i18n.t(key, params);
+  readonly locale = this.i18n.locale;
+  readonly localeDropdownOptions = computed<DropdownOption[]>(() =>
+    this.i18n.localeOptions.map((item) => ({ content: item.label, value: item.value })),
+  );
   readonly dark = this.theme.dark;
   readonly mode = signal<LoginMode>('login');
   readonly tenantName = signal(readStored(TENANT_KEY) ?? environment.tenantName);
@@ -866,10 +910,10 @@ export class LoginComponent implements OnInit {
   readonly ssoSelected = signal<string[]>([]);
 
   readonly socialList: SocialItem[] = [
-    { type: 30, label: '企业微信', short: '企', color: '#2aae67' },
-    { type: 20, label: '钉钉', short: '钉', color: '#1677ff' },
-    { type: 0, label: 'GitHub', short: 'GH', color: '#4b5563' },
-    { type: 0, label: '支付宝', short: '支', color: '#1677ff' },
+    { type: 30, labelKey: 'login.socialWecom', short: '企', color: '#2aae67' },
+    { type: 20, labelKey: 'login.socialDingtalk', short: '钉', color: '#1677ff' },
+    { type: 0, labelKey: 'login.socialGithub', short: 'GH', color: '#4b5563' },
+    { type: 0, labelKey: 'login.socialAlipay', short: '支', color: '#1677ff' },
   ];
 
   private qrStopped = true;
@@ -903,6 +947,13 @@ export class LoginComponent implements OnInit {
     if (mode === 'qrcode') void this.startQrcode();
   }
 
+  onLocaleAction(event: DropdownClickEvent): void {
+    const value = event.item.value;
+    if (value === 'zh-CN' || value === 'en') {
+      this.i18n.setLocale(value as LocaleCode);
+    }
+  }
+
   toggleDark(): void {
     this.theme.toggleDark();
   }
@@ -919,11 +970,11 @@ export class LoginComponent implements OnInit {
     const username = this.username().trim();
     const password = this.password();
     if (!tenantName) {
-      this.message.warning('请输入租户名称');
+      this.message.warning(this.t('login.tenantRequired'));
       return;
     }
     if (!username || !password) {
-      this.message.warning('请输入账号和密码');
+      this.message.warning(this.t('login.credentialsRequired'));
       return;
     }
 
@@ -931,10 +982,10 @@ export class LoginComponent implements OnInit {
     try {
       await this.auth.login(username, password, { tenantName });
       this.persistLogin(username, tenantName);
-      this.message.success('登录成功');
+      this.message.success(this.t('login.loginSuccess'));
       await this.finishNavigation();
     } catch (error) {
-      this.message.error(normalizeError(error, '登录失败'));
+      this.message.error(normalizeError(error, this.t('login.loginFailed')));
     } finally {
       this.loading.set(false);
     }
@@ -942,13 +993,13 @@ export class LoginComponent implements OnInit {
 
   async socialLogin(item: SocialItem): Promise<void> {
     if (item.type === 0) {
-      this.message.error('此方式未配置');
+      this.message.error(this.t('login.socialUnconfigured'));
       return;
     }
     if (this.loading()) return;
     const tenantName = this.tenantName().trim();
     if (!tenantName) {
-      this.message.warning('请输入租户名称');
+      this.message.warning(this.t('login.tenantRequired'));
       return;
     }
 
@@ -963,11 +1014,11 @@ export class LoginComponent implements OnInit {
       }).toString();
       const redirectUri = `${location.origin}/social-login?${encodeURIComponent(query)}`;
       const url = await this.auth.socialAuthRedirect(item.type, redirectUri);
-      if (!url) throw new Error('获取授权地址失败');
+      if (!url) throw new Error(this.t('login.authUrlFailed'));
       window.location.href = url;
     } catch (error) {
       this.loading.set(false);
-      this.message.error(normalizeError(error, '社交登录失败'));
+      this.message.error(normalizeError(error, this.t('login.socialFailed')));
     }
   }
 
@@ -978,10 +1029,10 @@ export class LoginComponent implements OnInit {
       const mobile = this.validateMobile(this.mobile());
       this.smsSending.set(true);
       await this.auth.sendSmsCode(mobile, 21, tenantName);
-      this.message.success('验证码已发送');
+      this.message.success(this.t('login.smsSent'));
       this.startCountdown('mobile');
     } catch (error) {
-      this.message.error(normalizeError(error, '发送验证码失败'));
+      this.message.error(normalizeError(error, this.t('login.sendCodeFailed')));
     } finally {
       this.smsSending.set(false);
     }
@@ -993,13 +1044,13 @@ export class LoginComponent implements OnInit {
       const tenantName = this.requireTenant();
       const mobile = this.validateMobile(this.mobile());
       const code = this.smsCode().trim();
-      if (!code) throw new Error('请输入验证码');
+      if (!code) throw new Error(this.t('login.codeRequired'));
       this.loading.set(true);
       await this.auth.smsLogin(mobile, code, tenantName);
-      this.message.success('登录成功');
+      this.message.success(this.t('login.loginSuccess'));
       await this.finishNavigation();
     } catch (error) {
-      this.message.error(normalizeError(error, '登录失败'));
+      this.message.error(normalizeError(error, this.t('login.loginFailed')));
     } finally {
       this.loading.set(false);
     }
@@ -1012,10 +1063,10 @@ export class LoginComponent implements OnInit {
       const mobile = this.validateMobile(this.resetMobile());
       this.smsSending.set(true);
       await this.auth.sendSmsCode(mobile, 23, tenantName);
-      this.message.success('验证码已发送');
+      this.message.success(this.t('login.smsSent'));
       this.startCountdown('reset');
     } catch (error) {
-      this.message.error(normalizeError(error, '发送验证码失败'));
+      this.message.error(normalizeError(error, this.t('login.sendCodeFailed')));
     } finally {
       this.smsSending.set(false);
     }
@@ -1027,18 +1078,20 @@ export class LoginComponent implements OnInit {
       const tenantName = this.requireTenant();
       const mobile = this.validateMobile(this.resetMobile());
       const code = this.resetCode().trim();
-      if (!code) throw new Error('请输入验证码');
+      if (!code) throw new Error(this.t('login.codeRequired'));
       const password = this.resetPassword();
       if (password.length < 4 || password.length > 16) {
-        throw new Error('密码长度为 4-16 位');
+        throw new Error(this.t('login.passwordRule'));
       }
-      if (password !== this.resetConfirm()) throw new Error('两次输入的密码不一致');
+      if (password !== this.resetConfirm()) {
+        throw new Error(this.t('login.passwordMismatch'));
+      }
       this.loading.set(true);
       await this.auth.resetPassword({ tenantName, mobile, code, password });
-      this.message.success('密码重置成功，请使用新密码登录');
+      this.message.success(this.t('login.resetSuccess'));
       this.mode.set('login');
     } catch (error) {
-      this.message.error(normalizeError(error, '重置密码失败'));
+      this.message.error(normalizeError(error, this.t('login.resetFailed')));
     } finally {
       this.loading.set(false);
     }
@@ -1052,14 +1105,16 @@ export class LoginComponent implements OnInit {
       const nickname = this.regNickname().trim();
       const password = this.regPassword();
       if (!/^[a-zA-Z0-9]{4,30}$/.test(username)) {
-        throw new Error('账号为 4-30 位数字或字母');
+        throw new Error(this.t('login.accountRule'));
       }
-      if (!nickname) throw new Error('请输入昵称');
-      if (nickname.length > 30) throw new Error('昵称长度不能超过 30 个字符');
+      if (!nickname) throw new Error(this.t('login.nicknameRequired'));
+      if (nickname.length > 30) throw new Error(this.t('login.nicknameMax'));
       if (password.length < 4 || password.length > 16) {
-        throw new Error('密码长度为 4-16 位');
+        throw new Error(this.t('login.passwordRule'));
       }
-      if (password !== this.regConfirm()) throw new Error('两次输入的密码不一致');
+      if (password !== this.regConfirm()) {
+        throw new Error(this.t('login.passwordMismatch'));
+      }
       this.loading.set(true);
       await this.auth.register({
         tenantName,
@@ -1068,10 +1123,10 @@ export class LoginComponent implements OnInit {
         password,
         confirmPassword: this.regConfirm(),
       });
-      this.message.success('注册成功');
+      this.message.success(this.t('login.registerSuccess'));
       await this.finishNavigation();
     } catch (error) {
-      this.message.error(normalizeError(error, '注册失败'));
+      this.message.error(normalizeError(error, this.t('login.registerFailed')));
     } finally {
       this.loading.set(false);
     }
@@ -1091,16 +1146,16 @@ export class LoginComponent implements OnInit {
       this.qrTimer = setTimeout(() => void this.pollQrcode(ticket.qrcodeId, ticket.secret), 2000);
     } catch (error) {
       if (this.qrStopped) return;
-      this.failQrcode(normalizeError(error, '二维码生成失败，请刷新后重试'));
+      this.failQrcode(normalizeError(error, this.t('login.qrcodeCreateFailed')));
     }
   }
 
   formatScope(scope: string): string {
     switch (scope) {
       case 'user.read':
-        return '访问你的个人信息';
+        return this.t('login.scopeRead');
       case 'user.write':
-        return '修改你的个人信息';
+        return this.t('login.scopeWrite');
       default:
         return scope;
     }
@@ -1124,10 +1179,10 @@ export class LoginComponent implements OnInit {
         checkedScopes: checked,
         uncheckedScopes: unchecked,
       });
-      if (!url) throw new Error('授权失败，未返回跳转地址');
+      if (!url) throw new Error(this.t('login.ssoNoRedirect'));
       window.location.href = url;
     } catch (error) {
-      this.message.error(normalizeError(error, '授权失败'));
+      this.message.error(normalizeError(error, this.t('login.ssoAuthFailed')));
     } finally {
       this.ssoSubmitting.set(false);
     }
@@ -1140,7 +1195,7 @@ export class LoginComponent implements OnInit {
     const redirectUri = params.get('redirect_uri') ?? '';
     const state = params.get('state') ?? '';
     if (!clientId || !responseType || !redirectUri) {
-      this.ssoError.set('授权参数不完整，缺少 client_id、response_type 或 redirect_uri');
+      this.ssoError.set(this.t('login.ssoParamError'));
       return;
     }
     this.ssoParams = { responseType, clientId, redirectUri, state };
@@ -1174,11 +1229,11 @@ export class LoginComponent implements OnInit {
     } catch (error) {
       if (isUnauthorized(error)) {
         const redirect = this.router.url;
-        this.message.warning('请先登录后再进行授权');
+        this.message.warning(this.t('login.ssoUnauthorized'));
         await this.router.navigate(['/login'], { queryParams: { redirect } });
         return;
       }
-      this.ssoError.set(normalizeError(error, '获取授权信息失败'));
+      this.ssoError.set(normalizeError(error, this.t('login.ssoLoadFailed')));
     } finally {
       this.ssoLoading.set(false);
     }
@@ -1196,16 +1251,18 @@ export class LoginComponent implements OnInit {
       if (result.status === 1 && result.login) {
         this.stopQrcode();
         await this.auth.completeLogin(result.login);
-        this.message.success('扫码登录成功');
+        this.message.success(this.t('login.qrcodeScanSuccess'));
         await this.finishNavigation();
         return;
       }
       this.failQrcode(
-        this.qrTicket() ? '二维码已失效，请刷新后重新扫码' : '二维码生成失败，请刷新后重试',
+        this.qrTicket()
+          ? this.t('login.qrcodeExpired')
+          : this.t('login.qrcodeCreateFailed'),
       );
     } catch {
       if (!this.qrStopped) {
-        this.failQrcode('二维码已失效，请刷新后重新扫码');
+        this.failQrcode(this.t('login.qrcodeExpired'));
       }
     }
   }
@@ -1249,13 +1306,13 @@ export class LoginComponent implements OnInit {
 
   private requireTenant(): string {
     const tenantName = this.tenantName().trim();
-    if (!tenantName) throw new Error('请输入租户名称');
+    if (!tenantName) throw new Error(this.t('login.tenantRequired'));
     return tenantName;
   }
 
   private validateMobile(value: string): string {
     const mobile = value.trim();
-    if (!/^1[3-9]\d{9}$/.test(mobile)) throw new Error('请输入正确的 11 位手机号');
+    if (!/^1[3-9]\d{9}$/.test(mobile)) throw new Error(this.t('login.mobileInvalid'));
     return mobile;
   }
 

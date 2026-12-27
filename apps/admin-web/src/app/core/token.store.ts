@@ -11,12 +11,14 @@ const TENANT_ID_KEY = 'tdesign-admin-tenant-id';
 @Injectable({ providedIn: 'root' })
 export class TokenStore {
   readonly accessToken = signal<string | null>(localStorage.getItem(ACCESS_TOKEN_KEY));
+  readonly refreshToken = signal<string | null>(localStorage.getItem(REFRESH_TOKEN_KEY));
   readonly tenantId = signal<string | null>(localStorage.getItem(TENANT_ID_KEY));
 
   save(accessToken: string, refreshToken: string): void {
     localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     this.accessToken.set(accessToken);
+    this.refreshToken.set(refreshToken);
   }
 
   saveTenantId(tenantId: string): void {
@@ -28,5 +30,6 @@ export class TokenStore {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);
     this.accessToken.set(null);
+    this.refreshToken.set(null);
   }
 }

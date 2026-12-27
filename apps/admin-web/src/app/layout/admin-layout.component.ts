@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
 import {
   NavigationEnd,
   RouteReuseStrategy,
@@ -24,10 +25,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   TAvatar,
   TBadge,
+  TButton,
   TDialog,
   TDivider,
   TDrawer,
   TDropdown,
+  TInput,
+  TMessageService,
   TSwitch,
 } from '@tdesign-ng/components';
 import type {
@@ -38,6 +42,8 @@ import type {
 import { TIcon, TD_ICON_NAMES } from '@tdesign-ng/icons';
 
 import { AuthService } from '../core/auth.service';
+import { I18nService } from '../core/i18n.service';
+import type { LocaleCode } from '../core/i18n.service';
 import { ApiResult, MenuNode } from '../core/models';
 import { TabsReuseStrategy } from '../core/tabs-reuse.strategy';
 import { HOME_PATH, TabsService } from '../core/tabs.service';
@@ -45,6 +51,7 @@ import type { TabItem } from '../core/tabs.service';
 import { ThemeService } from '../core/theme.service';
 
 const COLLAPSE_KEY = 'tdesign-admin.layout.collapsed';
+const LOCK_KEY = 'tdesign-admin.lock';
 const APP_TITLE = '芋道管理系统';
 const MOBILE_QUERY = '(max-width: 767px)';
 
@@ -64,6 +71,34 @@ function readCollapsed(): boolean {
   } catch {
     return false;
   }
+}
+
+function readLockHash(): string | null {
+  try {
+    const raw = localStorage.getItem(LOCK_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { locked?: boolean; hash?: string };
+    return parsed.locked === true && parsed.hash ? parsed.hash : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 锁屏密码做 SHA-256 摘要后存储，避免在本地缓存中保留明文密码。 */
+async function digestPassword(value: string): Promise<string> {
+  if (globalThis.crypto?.subtle) {
+    const data = new TextEncoder().encode(value);
+    const digest = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  }
+  return btoa(unescape(encodeURIComponent(value)));
+}
+
+interface SearchItem {
+  name: string;
+  path: string;
 }
 
 /** 将后端菜单的 Element Plus / FontAwesome 图标映射到可用的 TDesign 图标。 */
@@ -142,12 +177,15 @@ interface FlyoutState {
     RouterOutlet,
     RouterLink,
     NgTemplateOutlet,
+    FormsModule,
     TAvatar,
     TBadge,
+    TButton,
     TDialog,
     TDivider,
     TDrawer,
     TDropdown,
+    TInput,
     TSwitch,
     TIcon,
   ],
@@ -166,7 +204,7 @@ interface FlyoutState {
           }
         </a>
 
-        <nav class="side-menu" aria-label="主导航">
+        <nav class="side-menu" [attr.aria-label]="t('layout.mainNavigation')">
           <ng-container
             [ngTemplateOutlet]="menuNodes"
             [ngTemplateOutletContext]="{ $implicit: menus(), level: 0 }"
@@ -178,7 +216,7 @@ interface FlyoutState {
         <button
           type="button"
           class="layout-mask"
-          aria-label="关闭导航"
+          [attr.aria-label]="t('layout.closeNavigation')"
           (click)="mobileOpen.set(false)"
         ></button>
       }
@@ -281,8 +319,12 @@ interface FlyoutState {
                 type="button"
                 class="header-action collapse-btn"
                 [attr.aria-expanded]="sidebarOpen()"
-                [attr.aria-label]="sidebarOpen() ? '收起导航' : '展开导航'"
-                [title]="sidebarOpen() ? '收起导航' : '展开导航'"
+                [attr.aria-label]="
+                  sidebarOpen() ? t('layout.collapseNavigation') : t('layout.expandNavigation')
+                "
+                [title]="
+                  sidebarOpen() ? t('layout.collapseNavigation') : t('layout.expandNavigation')
+                "
                 (click)="toggleSidebar()"
               >
                 @if (sidebarOpen()) {
@@ -317,7 +359,7 @@ interface FlyoutState {
                   </svg>
                 }
               </button>
-              <nav class="breadcrumb" aria-label="面包屑">
+              <nav class="breadcrumb" [attr.aria-label]="t('layout.breadcrumb')">
                 @for (name of breadcrumbs(); track $index) {
                   <span
                     class="breadcrumb__item"
@@ -336,8 +378,62 @@ interface FlyoutState {
               <button
                 type="button"
                 class="header-action"
-                title="我的站内信"
-                aria-label="我的站内信"
+                [attr.aria-label]="t('layout.menuSearch')"
+                [title]="t('layout.menuSearch')"
+                (click)="openSearch()"
+              >
+                <t-icon name="search" size="18px" />
+              </button>
+
+              <t-dropdown
+                [options]="sizeOptions()"
+                trigger="click"
+                placement="bottom-right"
+                (click)="onSizeAction($event)"
+              >
+                <button
+                  type="button"
+                  class="header-action"
+                  [attr.aria-label]="t('layout.switchSize')"
+                  [title]="t('layout.switchSize')"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 7V5h9v2M8.5 5v14M6.5 19h4M14 12v-1h5v1M16.5 11v8M15 19h3" />
+                  </svg>
+                </button>
+              </t-dropdown>
+
+              <t-dropdown
+                [options]="localeDropdownOptions()"
+                trigger="click"
+                placement="bottom-right"
+                (click)="onLocaleAction($event)"
+              >
+                <button
+                  type="button"
+                  class="header-action"
+                  [attr.aria-label]="t('layout.switchLanguage')"
+                  [title]="t('layout.switchLanguage')"
+                >
+                  <span class="header-lang">{{ locale() === 'en' ? 'EN' : '中' }}</span>
+                </button>
+              </t-dropdown>
+
+              <button
+                type="button"
+                class="header-action"
+                [title]="t('layout.message')"
+                [attr.aria-label]="t('layout.message')"
                 (click)="navigate('/system/notify/my')"
               >
                 <t-badge [count]="unreadCount()" [maxCount]="99" size="small">
@@ -348,18 +444,18 @@ interface FlyoutState {
               <button
                 type="button"
                 class="header-action"
-                title="项目配置"
-                aria-label="项目配置"
+                [title]="t('layout.projectSetting')"
+                [attr.aria-label]="t('layout.projectSetting')"
                 (click)="settingVisible.set(true)"
               >
                 <t-icon name="setting" size="18px" />
               </button>
 
-              <div class="header-action header-theme-switch" title="切换暗黑模式">
+              <div class="header-action header-theme-switch" [title]="t('layout.toggleDarkMode')">
                 <t-switch
                   [value]="dark()"
                   [label]="darkLabel"
-                  aria-label="切换暗黑模式"
+                  [attr.aria-label]="t('layout.toggleDarkMode')"
                   (valueChange)="onDarkChange($event)"
                 />
               </div>
@@ -367,9 +463,11 @@ interface FlyoutState {
               <button
                 type="button"
                 class="header-action"
-                [attr.aria-label]="isFullscreen() ? '退出全屏' : '全屏'"
+                [attr.aria-label]="
+                  isFullscreen() ? t('layout.exitFullscreen') : t('layout.enterFullscreen')
+                "
                 [attr.aria-pressed]="isFullscreen()"
-                [title]="isFullscreen() ? '退出全屏' : '全屏'"
+                [title]="isFullscreen() ? t('layout.exitFullscreen') : t('layout.enterFullscreen')"
                 (click)="toggleFullscreen()"
               >
                 @if (isFullscreen()) {
@@ -405,7 +503,7 @@ interface FlyoutState {
 
               <div class="header-action user-info">
                 <t-dropdown
-                  [options]="userOptions"
+                  [options]="userOptions()"
                   trigger="click"
                   placement="bottom-right"
                   (click)="onUserAction($event)"
@@ -429,8 +527,8 @@ interface FlyoutState {
             <button
               type="button"
               class="tags-view__tool tags-view__tool--first"
-              aria-label="向左滚动标签"
-              title="向左滚动标签"
+              [attr.aria-label]="t('layout.scrollTagsLeft')"
+              [title]="t('layout.scrollTagsLeft')"
               (click)="scrollTags(-200)"
             >
               <t-icon name="arrow-left" />
@@ -453,7 +551,7 @@ interface FlyoutState {
                       <button
                         type="button"
                         class="tags-view__close"
-                        [attr.aria-label]="'关闭页签: ' + tab.title"
+                        [attr.aria-label]="t('layout.closeTag', { title: tab.title })"
                         (click)="closeTab($event, tab.path)"
                       >
                         <t-icon name="close" size="13px" />
@@ -466,8 +564,8 @@ interface FlyoutState {
             <button
               type="button"
               class="tags-view__tool"
-              aria-label="向右滚动标签"
-              title="向右滚动标签"
+              [attr.aria-label]="t('layout.scrollTagsRight')"
+              [title]="t('layout.scrollTagsRight')"
               (click)="scrollTags(200)"
             >
               <t-icon name="arrow-right" />
@@ -475,8 +573,8 @@ interface FlyoutState {
             <button
               type="button"
               class="tags-view__tool"
-              aria-label="刷新当前页"
-              title="刷新当前页"
+              [attr.aria-label]="t('layout.refreshPage')"
+              [title]="t('layout.refreshPage')"
               (click)="refreshActive()"
             >
               <t-icon name="refresh" />
@@ -491,8 +589,8 @@ interface FlyoutState {
                 <span
                   class="tags-view__tool"
                   role="button"
-                  aria-label="更多标签操作"
-                  title="更多标签操作"
+                  [attr.aria-label]="t('layout.moreTags')"
+                  [title]="t('layout.moreTags')"
                 >
                   <t-icon name="more" />
                 </span>
@@ -511,7 +609,7 @@ interface FlyoutState {
 
       <t-drawer
         [visible]="settingVisible()"
-        header="项目配置"
+        [header]="t('layout.projectSetting')"
         placement="right"
         size="350px"
         [footer]="false"
@@ -519,17 +617,17 @@ interface FlyoutState {
         (visibleChange)="settingVisible.set($event)"
       >
         <div class="setting-panel">
-          <t-divider>主题</t-divider>
+          <t-divider>{{ t('setting.theme') }}</t-divider>
           <div class="setting-row setting-row--center">
             <t-switch
               [value]="dark()"
               [label]="darkLabel"
-              aria-label="切换暗黑模式"
+              [attr.aria-label]="t('layout.toggleDarkMode')"
               (valueChange)="onDarkChange($event)"
             />
           </div>
 
-          <t-divider>系统主题</t-divider>
+          <t-divider>{{ t('setting.systemTheme') }}</t-divider>
           <div class="color-picker">
             @for (color of brandOptions; track color) {
               <button
@@ -548,12 +646,12 @@ interface FlyoutState {
             }
           </div>
 
-          <t-divider>界面显示</t-divider>
+          <t-divider>{{ t('setting.interfaceDisplay') }}</t-divider>
           <div class="setting-row">
-            <span>紧凑模式</span>
+            <span>{{ t('setting.compact') }}</span>
             <t-switch
               [value]="compact()"
-              aria-label="紧凑模式"
+              [attr.aria-label]="t('setting.compact')"
               (valueChange)="onCompactChange($event)"
             />
           </div>
@@ -562,15 +660,131 @@ interface FlyoutState {
 
       <t-dialog
         [visible]="logoutVisible()"
-        header="退出登录"
+        [header]="t('user.logoutTitle')"
         theme="warning"
-        [confirmBtn]="'确定'"
-        [cancelBtn]="'取消'"
+        [confirmBtn]="t('common.ok')"
+        [cancelBtn]="t('common.cancel')"
         (visibleChange)="logoutVisible.set($event)"
         (confirm)="confirmLogout()"
       >
-        确定要退出登录吗？
+        {{ t('user.logoutMessage') }}
       </t-dialog>
+
+      <t-dialog
+        [visible]="searchVisible()"
+        [header]="t('search.title')"
+        [footer]="false"
+        [width]="560"
+        (visibleChange)="searchVisible.set($event)"
+      >
+        <div class="search-dialog">
+          <t-input
+            size="large"
+            autofocus
+            [placeholder]="t('search.placeholder')"
+            [ngModel]="searchKeyword()"
+            (ngModelChange)="searchKeyword.set($event)"
+            (enter)="openFirstSearchResult()"
+          />
+          <div class="search-results">
+            @if (searchResults().length) {
+              @for (item of searchResults(); track item.path) {
+                <button
+                  type="button"
+                  class="search-result"
+                  (click)="selectSearchResult(item.path)"
+                >
+                  <span class="search-result__name">{{ item.name }}</span>
+                  <span class="search-result__path">{{ item.path }}</span>
+                </button>
+              }
+            } @else {
+              <div class="search-empty">{{ t('layout.searchEmpty') }}</div>
+            }
+          </div>
+        </div>
+      </t-dialog>
+
+      <t-dialog
+        [visible]="lockDialogVisible()"
+        [header]="t('lock.lockScreen')"
+        [confirmBtn]="t('lock.lockButton')"
+        [cancelBtn]="t('common.cancel')"
+        (visibleChange)="lockDialogVisible.set($event)"
+        (confirm)="confirmLock()"
+      >
+        <div class="lock-dialog">
+          <div class="lock-dialog__user">
+            <t-avatar
+              shape="circle"
+              size="48px"
+              [image]="avatarUrl()"
+              [content]="avatarText()"
+              [hideOnLoadFailed]="true"
+            />
+            <span>{{ user()?.nickname ?? 'Admin' }}</span>
+          </div>
+          <t-input
+            size="large"
+            type="password"
+            [placeholder]="t('lock.lockPlaceholder')"
+            [ngModel]="lockPassword()"
+            (ngModelChange)="lockPassword.set($event)"
+            (enter)="confirmLock()"
+          />
+        </div>
+      </t-dialog>
+
+      @if (locked()) {
+        <div
+          class="lock-screen"
+          role="dialog"
+          aria-modal="true"
+          [attr.aria-label]="t('lock.lockScreen')"
+        >
+          <div class="lock-screen__clock">
+            <div class="lock-screen__time">{{ lockTime() }}</div>
+            <div class="lock-screen__date">{{ lockDate() }}</div>
+          </div>
+          @if (!lockShowForm()) {
+            <button type="button" class="lock-screen__hint" (click)="showUnlockForm()">
+              {{ t('lock.unlockHint') }}
+            </button>
+          } @else {
+            <div class="lock-screen__form">
+              <t-avatar
+                shape="circle"
+                size="72px"
+                [image]="avatarUrl()"
+                [content]="avatarText()"
+                [hideOnLoadFailed]="true"
+              />
+              <div class="lock-screen__name">{{ user()?.nickname ?? 'Admin' }}</div>
+              <t-input
+                class="lock-screen__input"
+                size="large"
+                type="password"
+                autofocus
+                [placeholder]="t('lock.placeholder')"
+                [ngModel]="lockInput()"
+                (ngModelChange)="onLockInput($event)"
+                (enter)="unlock()"
+              />
+              @if (unlockError()) {
+                <div class="lock-screen__error">{{ t('lock.message') }}</div>
+              }
+              <div class="lock-screen__actions">
+                <t-button theme="primary" size="large" (click)="unlock()">
+                  {{ t('lock.unlock') }}
+                </t-button>
+                <t-button size="large" variant="outline" (click)="backToLoginFromLock()">
+                  {{ t('lock.backToLogin') }}
+                </t-button>
+              </div>
+            </div>
+          }
+        </div>
+      }
     </div>
   `,
 })
@@ -581,10 +795,14 @@ export class AdminLayoutComponent {
   private readonly destroyRef = inject(DestroyRef);
   private readonly tabsService = inject(TabsService);
   private readonly theme = inject(ThemeService);
+  private readonly i18n = inject(I18nService);
+  private readonly message = inject(TMessageService);
   private readonly reuse = inject(RouteReuseStrategy) as TabsReuseStrategy;
   private readonly mobileQuery = window.matchMedia(MOBILE_QUERY);
   private flyoutTimer: ReturnType<typeof setTimeout> | null = null;
 
+  readonly t = (key: string, params?: Record<string, string | number>) =>
+    this.i18n.t(key, params);
   readonly title = APP_TITLE;
   readonly menus = computed(() => visibleMenus(this.auth.menus()));
   readonly user = this.auth.user;
@@ -595,17 +813,85 @@ export class AdminLayoutComponent {
   readonly brand = this.theme.brand;
   readonly brandOptions = this.theme.brandOptions;
   readonly darkLabel: [string, string] = ['☾', '☀'];
+  readonly locale = this.i18n.locale;
+
+  readonly localeDropdownOptions = computed<DropdownOption[]>(() =>
+    this.i18n.localeOptions.map((item) => ({ content: item.label, value: item.value })),
+  );
+
+  readonly sizeOptions = computed<DropdownOption[]>(() => [
+    {
+      content: `${this.compact() ? '✓ ' : ''}${this.t('layout.sizeDefault')}`,
+      value: 'default',
+    },
+    {
+      content: `${!this.compact() ? '✓ ' : ''}${this.t('layout.sizeCompact')}`,
+      value: 'compact',
+    },
+  ]);
 
   readonly isMobile = signal(this.mobileQuery.matches);
   readonly mobileOpen = signal(false);
   readonly collapsed = signal(readCollapsed());
   readonly settingVisible = signal(false);
   readonly logoutVisible = signal(false);
+  readonly searchVisible = signal(false);
+  readonly searchKeyword = signal('');
+  readonly lockDialogVisible = signal(false);
+  readonly lockPassword = signal('');
+  readonly lockInput = signal('');
+  readonly lockShowForm = signal(false);
+  readonly unlockError = signal(false);
+  readonly locked = signal(readLockHash() !== null);
+  readonly now = signal(new Date());
   readonly isFullscreen = signal(false);
   readonly unreadCount = signal(0);
   readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
   readonly flyout = signal<FlyoutState | null>(null);
   readonly tagsWrap = viewChild<ElementRef<HTMLElement>>('tagsWrap');
+
+  readonly lockTime = computed(() =>
+    new Intl.DateTimeFormat(this.i18n.lang(), {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(this.now()),
+  );
+
+  readonly lockDate = computed(() =>
+    new Intl.DateTimeFormat(this.i18n.lang(), {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(this.now()),
+  );
+
+  /** 可搜索的叶子菜单（仅包含有路由地址的页面）。 */
+  readonly searchItems = computed<SearchItem[]>(() => {
+    const items: SearchItem[] = [];
+    const walk = (nodes: MenuNode[]) => {
+      for (const node of nodes) {
+        if (node.children?.length) walk(node.children);
+        else if (node.path) items.push({ name: node.name, path: node.path });
+      }
+    };
+    walk(this.menus());
+    return items;
+  });
+
+  readonly searchResults = computed<SearchItem[]>(() => {
+    const keyword = this.searchKeyword().trim().toLowerCase();
+    const items = this.searchItems();
+    if (!keyword) return items.slice(0, 12);
+    return items
+      .filter(
+        (item) =>
+          item.name.toLowerCase().includes(keyword) ||
+          item.path.toLowerCase().includes(keyword),
+      )
+      .slice(0, 20);
+  });
 
   /** 侧栏是否处于折叠态（移动端抽屉展开时始终为展开样式）。 */
   readonly collapsedMenu = computed(() => !this.isMobile() && this.collapsed());
@@ -617,12 +903,13 @@ export class AdminLayoutComponent {
   readonly avatarText = computed(() => this.user()?.nickname?.slice(0, 1) ?? 'U');
   readonly avatarUrl = computed(() => this.user()?.avatar ?? '');
 
-  readonly userOptions: DropdownOption[] = [
-    { content: '个人中心', value: 'profile' },
-    { content: '我的消息', value: 'my-notify' },
-    { content: '文档', value: 'doc' },
-    { content: '退出登录', value: 'logout', divider: true },
-  ];
+  readonly userOptions = computed<DropdownOption[]>(() => [
+    { content: this.t('user.profile'), value: 'profile' },
+    { content: this.t('user.notify'), value: 'my-notify' },
+    { content: this.t('user.doc'), value: 'doc' },
+    { content: this.t('user.lock'), value: 'lock', divider: true },
+    { content: this.t('user.logout'), value: 'logout', divider: true },
+  ]);
 
   readonly tagMenuOptions = computed<DropdownOption[]>(() => {
     const path = this.activePath();
@@ -631,10 +918,19 @@ export class AdminLayoutComponent {
     const hasOtherClosable = tabs.some((tab) => tab.closable && tab.path !== path);
     const hasClosable = tabs.some((tab) => tab.closable);
     return [
-      { content: '刷新', value: 'refresh' },
-      { content: '关闭当前', value: 'close-current', disabled: !active?.closable },
-      { content: '关闭其它', value: 'close-others', disabled: !hasOtherClosable, divider: true },
-      { content: '关闭全部', value: 'close-all', disabled: !hasClosable },
+      { content: this.t('tabs.refresh'), value: 'refresh' },
+      {
+        content: this.t('tabs.closeCurrent'),
+        value: 'close-current',
+        disabled: !active?.closable,
+      },
+      {
+        content: this.t('tabs.closeOthers'),
+        value: 'close-others',
+        disabled: !hasOtherClosable,
+        divider: true,
+      },
+      { content: this.t('tabs.closeAll'), value: 'close-all', disabled: !hasClosable },
     ];
   });
 
@@ -672,6 +968,15 @@ export class AdminLayoutComponent {
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
+    const onKeydown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        this.openSearch();
+      }
+    };
+    window.addEventListener('keydown', onKeydown);
+    const clockTimer = setInterval(() => this.now.set(new Date()), 1000);
+
     const onUnreadChanged = () => void this.loadUnreadCount();
     window.addEventListener('notify-unread-changed', onUnreadChanged);
     const unreadTimer = setInterval(() => void this.loadUnreadCount(), 120_000);
@@ -679,7 +984,9 @@ export class AdminLayoutComponent {
     this.destroyRef.onDestroy(() => {
       this.mobileQuery.removeEventListener('change', onMediaChange);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('keydown', onKeydown);
       window.removeEventListener('notify-unread-changed', onUnreadChanged);
+      clearInterval(clockTimer);
       clearInterval(unreadTimer);
       this.clearFlyoutTimer();
     });
@@ -850,9 +1157,99 @@ export class AdminLayoutComponent {
       window.open('https://doc.iocoder.cn/');
       return;
     }
+    if (value === 'lock') {
+      this.lockPassword.set('');
+      this.lockDialogVisible.set(true);
+      return;
+    }
     if (value === 'logout') {
       this.logoutVisible.set(true);
     }
+  }
+
+  onSizeAction(event: DropdownClickEvent): void {
+    if (event.item.value === 'compact') this.theme.setCompact(true);
+    else if (event.item.value === 'default') this.theme.setCompact(false);
+  }
+
+  onLocaleAction(event: DropdownClickEvent): void {
+    const value = event.item.value;
+    if (value === 'zh-CN' || value === 'en') {
+      this.i18n.setLocale(value as LocaleCode);
+    }
+  }
+
+  openSearch(): void {
+    if (this.locked()) return;
+    this.searchKeyword.set('');
+    this.searchVisible.set(true);
+  }
+
+  selectSearchResult(path: string): void {
+    this.searchVisible.set(false);
+    this.navigate(path);
+  }
+
+  openFirstSearchResult(): void {
+    const first = this.searchResults()[0];
+    if (first) this.selectSearchResult(first.path);
+  }
+
+  showUnlockForm(): void {
+    this.unlockError.set(false);
+    this.lockInput.set('');
+    this.lockShowForm.set(true);
+  }
+
+  onLockInput(value: string): void {
+    this.lockInput.set(value);
+    if (this.unlockError()) this.unlockError.set(false);
+  }
+
+  async confirmLock(): Promise<void> {
+    const password = this.lockPassword();
+    if (!password) {
+      this.message.warning(this.t('lock.emptyPassword'));
+      return;
+    }
+    try {
+      const hash = await digestPassword(password);
+      localStorage.setItem(LOCK_KEY, JSON.stringify({ locked: true, hash }));
+      this.lockPassword.set('');
+      this.lockDialogVisible.set(false);
+      this.lockShowForm.set(false);
+      this.lockInput.set('');
+      this.unlockError.set(false);
+      this.locked.set(true);
+    } catch {
+      this.message.error(this.t('lock.lockScreen'));
+    }
+  }
+
+  async unlock(): Promise<void> {
+    const savedHash = readLockHash();
+    const password = this.lockInput();
+    if (!savedHash || !password) {
+      this.unlockError.set(true);
+      return;
+    }
+    const hash = await digestPassword(password);
+    if (hash !== savedHash) {
+      this.unlockError.set(true);
+      return;
+    }
+    localStorage.removeItem(LOCK_KEY);
+    this.locked.set(false);
+    this.lockShowForm.set(false);
+    this.lockInput.set('');
+    this.unlockError.set(false);
+  }
+
+  async backToLoginFromLock(): Promise<void> {
+    localStorage.removeItem(LOCK_KEY);
+    this.locked.set(false);
+    this.unlockError.set(false);
+    await this.confirmLogout();
   }
 
   private async loadUnreadCount(): Promise<void> {
@@ -962,6 +1359,12 @@ export class AdminLayoutComponent {
     this.flyout.set(null);
     this.reuse.clear();
     this.tabsService.reset();
+    try {
+      localStorage.removeItem(LOCK_KEY);
+    } catch {
+      // 忽略本地缓存清理失败
+    }
+    this.locked.set(false);
     await this.auth.logout();
   }
 

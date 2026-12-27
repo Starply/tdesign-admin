@@ -9,6 +9,7 @@ import type {
   TableSelectChangeEvent,
 } from '@tdesign-ng/components';
 
+import { I18nService } from './i18n.service';
 import { ApiResult, PageResult } from './models';
 
 /** 查询参数值；null / undefined 会被基类过滤掉，不发送给后端。 */
@@ -37,6 +38,7 @@ export abstract class CrudPage<
 > implements OnInit {
   protected readonly http = inject(HttpClient);
   protected readonly message = inject(TMessageService);
+  protected readonly i18n = inject(I18nService);
 
   /** 分页接口，如 /admin-api/system/user/page。 */
   protected abstract readonly pageUrl: string;
@@ -236,12 +238,16 @@ export abstract class CrudPage<
           body,
         }),
       );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(`已${id == null ? '新增' : '更新'}${this.entityName}`);
+      if (result.code !== 0) throw new Error(result.msg ?? this.i18n.t('crud.saveFailed'));
+      this.message.success(
+        this.i18n.t(id == null ? 'crud.created' : 'crud.updated', {
+          entity: this.entityName,
+        }),
+      );
       this.dialogVisible.set(false);
       await this.load();
     } catch (error) {
-      this.message.error(this.errorText(error, '保存失败'));
+      this.message.error(this.errorText(error, this.i18n.t('crud.saveFailed')));
     } finally {
       this.saving.set(false);
     }
@@ -261,8 +267,8 @@ export abstract class CrudPage<
       const result = await firstValueFrom(
         this.http.delete<ApiResult<unknown>>(this.deleteUrl, { params: { id: row.id } }),
       );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success(`已删除${this.entityName}`);
+      if (result.code !== 0) throw new Error(result.msg ?? this.i18n.t('crud.deleteFailed'));
+      this.message.success(this.i18n.t('crud.deleted', { entity: this.entityName }));
       this.deleteVisible.set(false);
       this.pendingDelete.set(null);
       // 删除当前页最后一条时回退一页，避免停留在空页。
@@ -271,14 +277,14 @@ export abstract class CrudPage<
       }
       await this.load();
     } catch (error) {
-      this.message.error(this.errorText(error, '删除失败'));
+      this.message.error(this.errorText(error, this.i18n.t('crud.deleteFailed')));
     }
   }
 
   askBatchDelete(): void {
     if (this.readOnly) return;
     if (!this.selectedRowKeys().length) {
-      this.message.warning(`请先选择要删除的${this.entityName}`);
+      this.message.warning(this.i18n.t('crud.selectFirst', { entity: this.entityName }));
       return;
     }
     this.batchDeleteVisible.set(true);
@@ -295,8 +301,13 @@ export abstract class CrudPage<
           params: { ids: ids.join(',') },
         }),
       );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success(`已删除 ${ids.length} 个${this.entityName}`);
+      if (result.code !== 0) throw new Error(result.msg ?? this.i18n.t('crud.deleteFailed'));
+      this.message.success(
+        this.i18n.t('crud.batchDeleted', {
+          count: ids.length,
+          entity: this.entityName,
+        }),
+      );
       this.batchDeleteVisible.set(false);
       this.selectedRowKeys.set([]);
       // 整页被删空时回退一页，避免停留在空页。
@@ -305,7 +316,7 @@ export abstract class CrudPage<
       }
       await this.load();
     } catch (error) {
-      this.message.error(this.errorText(error, '批量删除失败'));
+      this.message.error(this.errorText(error, this.i18n.t('crud.batchDeleteFailed')));
     } finally {
       this.batchDeleting.set(false);
     }

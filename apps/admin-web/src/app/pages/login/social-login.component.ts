@@ -6,6 +6,7 @@ import { TButton, TInput, TMessageService } from '@tdesign-ng/components';
 
 import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
+import { I18nService } from '../../core/i18n.service';
 
 function resolveRedirect(raw: string | null): string {
   if (raw && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/login')) {
@@ -37,13 +38,13 @@ function normalizeError(error: unknown, fallback: string): string {
         <div class="social-brand">
           <span class="social-logo">Y</span>
           <div>
-            <div class="social-title">芋道管理后台</div>
-            <div class="social-sub">第三方登录</div>
+            <div class="social-title">{{ t('login.brand') }}</div>
+            <div class="social-sub">{{ t('social.subTitle') }}</div>
           </div>
         </div>
 
         @if (loading()) {
-          <p class="social-tip">正在处理第三方登录，请稍候…</p>
+          <p class="social-tip">{{ t('social.processing') }}</p>
         } @else if (error()) {
           <p class="social-error">{{ error() }}</p>
         }
@@ -51,13 +52,11 @@ function normalizeError(error: unknown, fallback: string): string {
         @if (!loading()) {
           @if (canBind()) {
             <div class="social-bind">
-              <p class="social-tip">
-                社交账号暂未绑定系统用户，请使用账号密码登录并完成绑定：
-              </p>
+              <p class="social-tip">{{ t('social.bindTip') }}</p>
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入租户名称"
+                  [placeholder]="t('login.tenantPlaceholder')"
                   [ngModel]="tenantName()"
                   (ngModelChange)="tenantName.set($event)"
                 />
@@ -65,7 +64,7 @@ function normalizeError(error: unknown, fallback: string): string {
               <div class="field">
                 <t-input
                   size="large"
-                  placeholder="请输入账号"
+                  [placeholder]="t('login.usernamePlaceholder')"
                   autocomplete="username"
                   [ngModel]="username()"
                   (ngModelChange)="username.set($event)"
@@ -75,7 +74,7 @@ function normalizeError(error: unknown, fallback: string): string {
                 <t-input
                   size="large"
                   type="password"
-                  placeholder="请输入密码"
+                  [placeholder]="t('login.passwordPlaceholder')"
                   autocomplete="current-password"
                   [ngModel]="password()"
                   (ngModelChange)="password.set($event)"
@@ -89,14 +88,16 @@ function normalizeError(error: unknown, fallback: string): string {
                 [loading]="submitting()"
                 (click)="bindAndLogin()"
               >
-                登录并绑定
+                {{ t('social.bindSubmit') }}
               </t-button>
               <t-button class="back-btn" size="large" block (click)="backToLogin()">
-                返回登录页
+                {{ t('social.backLogin') }}
               </t-button>
             </div>
           } @else {
-            <t-button size="large" block (click)="backToLogin()">返回登录页</t-button>
+            <t-button size="large" block (click)="backToLogin()">
+              {{ t('social.backLogin') }}
+            </t-button>
           }
         }
       </section>
@@ -191,9 +192,12 @@ function normalizeError(error: unknown, fallback: string): string {
 })
 export class SocialLoginComponent implements OnInit {
   private readonly auth = inject(AuthService);
+  private readonly i18n = inject(I18nService);
   private readonly router = inject(Router);
   private readonly message = inject(TMessageService);
 
+  readonly t = (key: string, params?: Record<string, string | number>) =>
+    this.i18n.t(key, params);
   readonly loading = signal(true);
   readonly canBind = signal(false);
   readonly error = signal('');
@@ -234,7 +238,7 @@ export class SocialLoginComponent implements OnInit {
 
     if (!this.socialType || !this.socialCode || !this.socialState) {
       this.loading.set(false);
-      this.error.set('社交登录回调参数不完整，请返回登录页重试');
+      this.error.set(this.t('social.paramsError'));
       return;
     }
     this.canBind.set(true);
@@ -247,11 +251,11 @@ export class SocialLoginComponent implements OnInit {
     const username = this.username().trim();
     const password = this.password();
     if (!tenantName) {
-      this.message.warning('请输入租户名称');
+      this.message.warning(this.t('login.tenantRequired'));
       return;
     }
     if (!username || !password) {
-      this.message.warning('请输入账号和密码');
+      this.message.warning(this.t('login.credentialsRequired'));
       return;
     }
 
@@ -266,10 +270,10 @@ export class SocialLoginComponent implements OnInit {
             }
           : {};
       await this.auth.login(username, password, { tenantName, ...social });
-      this.message.success('登录并绑定成功');
+      this.message.success(this.t('social.bindSuccess'));
       await this.finishNavigation();
     } catch (error) {
-      this.error.set(normalizeError(error, '登录并绑定失败'));
+      this.error.set(normalizeError(error, this.t('social.bindFailed')));
     } finally {
       this.submitting.set(false);
     }
@@ -284,10 +288,10 @@ export class SocialLoginComponent implements OnInit {
   private async trySocialLogin(): Promise<void> {
     try {
       await this.auth.socialLogin(this.socialType, this.socialCode, this.socialState);
-      this.message.success('登录成功');
+      this.message.success(this.t('social.success'));
       await this.finishNavigation();
     } catch (error) {
-      this.error.set(normalizeError(error, '社交登录失败，请使用账号密码登录并绑定'));
+      this.error.set(normalizeError(error, this.t('social.failed')));
       this.loading.set(false);
     }
   }

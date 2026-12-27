@@ -890,3 +890,158 @@ t-form.form-grid .t-form__item {
     padding: 12px;
   }
 }
+
+/* 顶栏：语言切换、尺寸切换、菜单搜索 */
+.header-lang {
+  display: inline-flex;
+  min-width: 22px;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.search-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.search-results {
+  display: flex;
+  max-height: 360px;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+
+.search-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--app-text);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-result:hover {
+  background: var(--app-bg);
+  color: var(--app-brand);
+}
+
+.search-result__path {
+  color: var(--app-text-placeholder);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+}
+
+.search-empty {
+  padding: 24px 12px;
+  color: var(--app-text-placeholder);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* 锁屏 */
+.lock-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 4px 0;
+}
+
+.lock-dialog__user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lock-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 30%, rgb(0 82 217 / 28%), transparent 55%),
+    linear-gradient(160deg, #0b1220, #060a12);
+  color: #fff;
+}
+
+.lock-screen__clock {
+  text-align: center;
+}
+
+.lock-screen__time {
+  font-size: 76px;
+  font-weight: 300;
+  line-height: 1.1;
+  letter-spacing: 2px;
+}
+
+.lock-screen__date {
+  margin-top: 10px;
+  color: rgb(255 255 255 / 72%);
+  font-size: 16px;
+}
+
+.lock-screen__hint {
+  border: none;
+  background: transparent;
+  color: #fff !important;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.lock-screen__form {
+  display: flex;
+  width: 100%;
+  max-width: 320px;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.lock-screen__name {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.lock-screen__input {
+  width: 100%;
+}
+
+.lock-screen t-input {
+  display: block;
+  width: 100%;
+}
+
+.lock-screen .t-input__wrap {
+  width: 100%;
+}
+
+.lock-screen__error {
+  color: #f87171;
+  font-size: 13px;
+}
+
+.lock-screen__actions {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+

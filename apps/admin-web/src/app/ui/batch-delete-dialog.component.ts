@@ -1,5 +1,13 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { TDialog } from '@tdesign-ng/components';
+
+import { I18nService } from '../core/i18n.service';
 
 /** 批量删除二次确认弹窗：各 CRUD 页面复用，文案随实体名称与选中数量变化。 */
 @Component({
@@ -9,18 +17,19 @@ import { TDialog } from '@tdesign-ng/components';
   template: `
     <t-dialog
       [visible]="visible()"
-      [header]="'批量删除' + entityName()"
+      [header]="i18n.t('crud.batchDeleteTitle', { entity: entityName() })"
       theme="danger"
-      [confirmBtn]="'删除'"
+      [confirmBtn]="i18n.t('crud.batchDeleteButton')"
       [confirmLoading]="loading()"
       (visibleChange)="visibleChange.emit($event)"
       (confirm)="confirm.emit()"
     >
-      确认删除选中的 {{ count() }} 个{{ entityName() }}吗？该操作不可恢复。
+      {{ i18n.t('crud.batchDeleteConfirm', { count: count(), entity: entityName() }) }}
     </t-dialog>
   `,
 })
 export class BatchDeleteDialogComponent {
+  readonly i18n = inject(I18nService);
   readonly visible = input(false);
   readonly entityName = input('数据');
   readonly count = input(0);
