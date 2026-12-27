@@ -1,34 +1,21 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, PageResult, SocialClientRow } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { SocialClientRow } from '../../../core/models';
 
 interface SocialClientForm {
   name: string;
@@ -37,6 +24,7 @@ interface SocialClientForm {
   clientId: string;
   clientSecret: string;
   agentId: string;
+  publicKey: string;
   status: number;
 }
 
@@ -47,6 +35,7 @@ const EMPTY_FORM: SocialClientForm = {
   clientId: '',
   clientSecret: '',
   agentId: '',
+  publicKey: '',
   status: 0,
 };
 
@@ -93,7 +82,7 @@ const EMPTY_FORM: SocialClientForm = {
             clearable
             [options]="socialTypeOptions"
             [value]="querySocialType()"
-            (valueChange)="onQuerySocialTypeChange($event)"
+            (valueChange)="querySocialType.set(asNumber($event))"
           />
           <t-select
             style="width: 140px;"
@@ -101,7 +90,7 @@ const EMPTY_FORM: SocialClientForm = {
             clearable
             [options]="userTypeOptions"
             [value]="queryUserType()"
-            (valueChange)="onQueryUserTypeChange($event)"
+            (valueChange)="queryUserType.set(asNumber($event))"
           />
           <t-select
             style="width: 130px;"
@@ -109,7 +98,7 @@ const EMPTY_FORM: SocialClientForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -120,7 +109,7 @@ const EMPTY_FORM: SocialClientForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -173,14 +162,14 @@ const EMPTY_FORM: SocialClientForm = {
           <t-select
             [options]="socialTypeOptions"
             [value]="form().socialType"
-            (valueChange)="onFormSocialTypeChange($event)"
+            (valueChange)="patchForm('socialType', asNumber($event) ?? 10)"
           />
         </t-form-item>
         <t-form-item label="用户类型" name="userType">
           <t-select
             [options]="userTypeOptions"
             [value]="form().userType"
-            (valueChange)="onFormUserTypeChange($event)"
+            (valueChange)="patchForm('userType', asNumber($event) ?? 1)"
           />
         </t-form-item>
         <t-form-item label="客户端编号" name="clientId">
@@ -207,11 +196,19 @@ const EMPTY_FORM: SocialClientForm = {
             (ngModelChange)="patchForm('agentId', $event)"
           />
         </t-form-item>
+        <t-form-item label="公钥" name="publicKey">
+          <t-input
+            name="publicKey"
+            placeholder="社交平台回调验签公钥"
+            [ngModel]="form().publicKey"
+            (ngModelChange)="patchForm('publicKey', $event)"
+          />
+        </t-form-item>
         <t-form-item label="状态" name="status">
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
       </t-form>
@@ -229,40 +226,25 @@ const EMPTY_FORM: SocialClientForm = {
     </t-dialog>
   `,
 })
-export class SocialClientListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<SocialClientRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class SocialClientListComponent extends CrudPage<SocialClientRow, SocialClientForm> {
+  protected readonly pageUrl = '/admin-api/system/social-client/page';
+  protected readonly entityName = '应用';
 
   readonly queryName = signal('');
   readonly querySocialType = signal<number | null>(null);
   readonly queryUserType = signal<number | null>(null);
   readonly queryStatus = signal<number | null>(null);
 
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<SocialClientRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<SocialClientForm>({ ...EMPTY_FORM });
-
   readonly socialTypeOptions = [
-    { label: '微信小程序', value: 10 },
-    { label: '微信公众号', value: 11 },
-    { label: '企业微信', value: 20 },
-    { label: '钉钉', value: 21 },
-    { label: '微信开放平台', value: 22 },
-    { label: 'QQ', value: 23 },
-    { label: '支付宝', value: 24 },
-    { label: 'GitHub', value: 25 },
-    { label: 'Gitee', value: 26 },
-    { label: 'GitLab', value: 27 },
-    { label: '飞书', value: 28 },
+    { label: 'QQ', value: 10 },
+    { label: '钉钉', value: 20 },
+    { label: '企业微信', value: 30 },
+    { label: '微信公众号', value: 31 },
+    { label: '微信开放平台', value: 32 },
+    { label: '微信小程序', value: 34 },
+    { label: 'GitHub', value: 40 },
+    { label: 'Gitee', value: 50 },
+    { label: '支付宝', value: 60 },
   ];
 
   readonly userTypeOptions = [
@@ -275,13 +257,6 @@ export class SocialClientListComponent implements OnInit {
     { label: '禁用', value: 1 },
   ];
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '应用名', width: 220, ellipsis: true },
     { colKey: 'socialType', title: '社交平台', width: 140 },
@@ -292,55 +267,56 @@ export class SocialClientListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): SocialClientForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<SocialClientRow>>>(
-          '/admin-api/system/social-client/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              name: this.queryName().trim(),
-              ...(this.querySocialType() == null
-                ? {}
-                : { socialType: this.querySocialType()! }),
-              ...(this.queryUserType() == null
-                ? {}
-                : { userType: this.queryUserType()! }),
-              ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载三方应用失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      socialType: this.querySocialType(),
+      userType: this.queryUserType(),
+      status: this.queryStatus(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  toForm(client: SocialClientRow): SocialClientForm {
+    return {
+      name: client.name,
+      socialType: client.socialType,
+      userType: client.userType,
+      clientId: client.clientId,
+      clientSecret: client.clientSecret,
+      agentId: client.agentId ?? '',
+      publicKey: client.publicKey ?? '',
+      status: client.status,
+    };
   }
 
-  reset(): void {
+  protected override toPayload(form: SocialClientForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      socialType: form.socialType,
+      userType: form.userType,
+      clientId: form.clientId.trim(),
+      clientSecret: form.clientSecret.trim(),
+      agentId: form.agentId.trim() || undefined,
+      publicKey: form.publicKey.trim(),
+      status: form.status,
+    };
+  }
+
+  protected override validateForm(form: SocialClientForm): string | null {
+    if (!form.name.trim() || !form.clientId.trim()) return '应用名和客户端编号不能为空';
+    if (!form.publicKey.trim()) return '公钥不能为空';
+    return null;
+  }
+
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.querySocialType.set(null);
     this.queryUserType.set(null);
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
   socialTypeLabel(type?: number): string {
@@ -349,150 +325,5 @@ export class SocialClientListComponent implements OnInit {
 
   userTypeLabel(type?: number): string {
     return this.userTypeOptions.find((item) => item.value === type)?.label ?? String(type ?? '-');
-  }
-
-  onQuerySocialTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.querySocialType.set(this.toNumberOrNull(value));
-  }
-
-  onQueryUserTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.queryUserType.set(this.toNumberOrNull(value));
-  }
-
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.queryStatus.set(this.toNumberOrNull(value));
-  }
-
-  onFormSocialTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.patchForm('socialType', Number(this.toNumberOrNull(value) ?? 10));
-  }
-
-  onFormUserTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.patchForm('userType', Number(this.toNumberOrNull(value) ?? 1));
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.patchForm('status', Number(this.toNumberOrNull(value) ?? 0));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: SocialClientRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<SocialClientRow>>('/admin-api/system/social-client/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取应用失败');
-      const client = result.data;
-      this.editingId.set(client.id);
-      this.form.set({
-        name: client.name,
-        socialType: client.socialType,
-        userType: client.userType,
-        clientId: client.clientId,
-        clientSecret: client.clientSecret,
-        agentId: client.agentId ?? '',
-        status: client.status,
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取应用失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim() || !form.clientId.trim()) {
-      this.message.warning('应用名和客户端编号不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        name: form.name.trim(),
-        socialType: form.socialType,
-        userType: form.userType,
-        clientId: form.clientId.trim(),
-        clientSecret: form.clientSecret.trim(),
-        agentId: form.agentId.trim() || undefined,
-        status: form.status,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/social-client/update'
-            : '/admin-api/system/social-client/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新应用' : '已新增应用');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: SocialClientRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/social-client/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除应用');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  patchForm<K extends keyof SocialClientForm>(key: K, value: SocialClientForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
-  }
-
-  private toNumberOrNull(value: SelectSingleValue | SelectMultipleValue): number | null {
-    const single = Array.isArray(value) ? value[0] : value;
-    return single == null || single === '' ? null : Number(single);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

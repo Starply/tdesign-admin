@@ -382,6 +382,7 @@ export interface SocialClientRow {
   clientId: string;
   clientSecret: string;
   agentId?: string;
+  publicKey?: string;
   status: number;
   createTime?: number;
 }

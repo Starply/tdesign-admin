@@ -1,21 +1,12 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
@@ -26,13 +17,14 @@ import type {
   SelectMultipleValue,
   SelectSingleValue,
   TableColumn,
-  TablePageChangeEvent,
 } from '@tdesign-ng/components';
 
-import { ApiResult, OAuth2ClientRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { OAuth2ClientRow } from '../../../core/models';
 
 interface OAuth2ClientForm {
   name: string;
+  logo: string;
   clientId: string;
   secret: string;
   status: number;
@@ -46,6 +38,7 @@ interface OAuth2ClientForm {
 
 const EMPTY_FORM: OAuth2ClientForm = {
   name: '',
+  logo: '',
   clientId: '',
   secret: '',
   status: 0,
@@ -108,7 +101,7 @@ const EMPTY_FORM: OAuth2ClientForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -119,7 +112,7 @@ const EMPTY_FORM: OAuth2ClientForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -168,6 +161,14 @@ const EMPTY_FORM: OAuth2ClientForm = {
             (ngModelChange)="patchForm('name', $event)"
           />
         </t-form-item>
+        <t-form-item label="应用图标" name="logo">
+          <t-input
+            name="logo"
+            placeholder="图标 URL，如 https://..."
+            [ngModel]="form().logo"
+            (ngModelChange)="patchForm('logo', $event)"
+          />
+        </t-form-item>
         <t-form-item label="客户端编号" name="clientId">
           <t-input
             name="clientId"
@@ -188,7 +189,7 @@ const EMPTY_FORM: OAuth2ClientForm = {
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="授权类型" name="grantTypes">
@@ -257,26 +258,13 @@ const EMPTY_FORM: OAuth2ClientForm = {
     </t-dialog>
   `,
 })
-export class OAuth2ClientListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<OAuth2ClientRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class OAuth2ClientListComponent extends CrudPage<OAuth2ClientRow, OAuth2ClientForm> {
+  protected readonly pageUrl = '/admin-api/system/oauth2-client/page';
+  protected readonly entityName = '应用';
 
   readonly queryName = signal('');
   readonly queryClientId = signal('');
   readonly queryStatus = signal<number | null>(null);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<OAuth2ClientRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<OAuth2ClientForm>({ ...EMPTY_FORM, grantTypes: [...EMPTY_FORM.grantTypes] });
 
   readonly statusOptions = [
     { label: '开启', value: 0 },
@@ -291,13 +279,6 @@ export class OAuth2ClientListComponent implements OnInit {
     { label: '简化模式', value: 'implicit' },
   ];
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '应用名', width: 220, ellipsis: true },
     { colKey: 'clientId', title: '客户端编号', width: 220, ellipsis: true },
@@ -308,63 +289,70 @@ export class OAuth2ClientListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): OAuth2ClientForm {
+    return { ...EMPTY_FORM, grantTypes: [...EMPTY_FORM.grantTypes] };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<OAuth2ClientRow>>>(
-          '/admin-api/system/oauth2-client/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              name: this.queryName().trim(),
-              clientId: this.queryClientId().trim(),
-              ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载应用失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      clientId: this.queryClientId().trim(),
+      status: this.queryStatus(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  toForm(client: OAuth2ClientRow): OAuth2ClientForm {
+    return {
+      name: client.name,
+      logo: client.logo ?? '',
+      clientId: client.clientId,
+      secret: client.secret,
+      status: client.status,
+      description: client.description ?? '',
+      accessTokenValiditySeconds: client.accessTokenValiditySeconds,
+      refreshTokenValiditySeconds: client.refreshTokenValiditySeconds,
+      redirectUrisText: (client.redirectUris ?? []).join('\n'),
+      grantTypes: [...(client.authorizedGrantTypes ?? [])],
+      scopesText: (client.scopes ?? []).join(','),
+    };
   }
 
-  reset(): void {
+  protected override toPayload(form: OAuth2ClientForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      logo: form.logo.trim(),
+      clientId: form.clientId.trim(),
+      secret: form.secret.trim(),
+      status: form.status,
+      description: form.description.trim() || undefined,
+      accessTokenValiditySeconds: form.accessTokenValiditySeconds ?? 1800,
+      refreshTokenValiditySeconds: form.refreshTokenValiditySeconds ?? 2592000,
+      redirectUris: form.redirectUrisText
+        .split('\n')
+        .map((item) => item.trim())
+        .filter(Boolean),
+      authorizedGrantTypes: form.grantTypes,
+      scopes: form.scopesText
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+    };
+  }
+
+  protected override validateForm(form: OAuth2ClientForm): string | null {
+    if (!form.name.trim() || !form.clientId.trim()) return '应用名和客户端编号不能为空';
+    if (!form.logo.trim()) return '应用图标不能为空';
+    return null;
+  }
+
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.queryClientId.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
   listText(list?: string[]): string {
     return list?.length ? list.join(', ') : '-';
-  }
-
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
   }
 
   onGrantTypesChange(value: SelectSingleValue | SelectMultipleValue): void {
@@ -389,136 +377,5 @@ export class OAuth2ClientListComponent implements OnInit {
       'refreshTokenValiditySeconds',
       Number.isFinite(seconds) && seconds > 0 ? seconds : null,
     );
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM, grantTypes: [...EMPTY_FORM.grantTypes] });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: OAuth2ClientRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<OAuth2ClientRow>>('/admin-api/system/oauth2-client/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取应用失败');
-      const client = result.data;
-      this.editingId.set(client.id);
-      this.form.set({
-        name: client.name,
-        clientId: client.clientId,
-        secret: client.secret,
-        status: client.status,
-        description: client.description ?? '',
-        accessTokenValiditySeconds: client.accessTokenValiditySeconds,
-        refreshTokenValiditySeconds: client.refreshTokenValiditySeconds,
-        redirectUrisText: (client.redirectUris ?? []).join('\n'),
-        grantTypes: [...(client.authorizedGrantTypes ?? [])],
-        scopesText: (client.scopes ?? []).join(','),
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取应用失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim() || !form.clientId.trim()) {
-      this.message.warning('应用名和客户端编号不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        name: form.name.trim(),
-        clientId: form.clientId.trim(),
-        secret: form.secret.trim(),
-        status: form.status,
-        description: form.description.trim() || undefined,
-        accessTokenValiditySeconds: form.accessTokenValiditySeconds ?? 1800,
-        refreshTokenValiditySeconds: form.refreshTokenValiditySeconds ?? 2592000,
-        redirectUris: form.redirectUrisText
-          .split('\n')
-          .map((item) => item.trim())
-          .filter(Boolean),
-        authorizedGrantTypes: form.grantTypes,
-        scopes: form.scopesText
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean),
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/oauth2-client/update'
-            : '/admin-api/system/oauth2-client/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新应用' : '已新增应用');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: OAuth2ClientRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/oauth2-client/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除应用');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  patchForm<K extends keyof OAuth2ClientForm>(
-    key: K,
-    value: OAuth2ClientForm[K],
-  ): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

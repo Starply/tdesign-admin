@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -15,21 +8,16 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, MailTemplateRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, MailTemplateRow } from '../../../core/models';
 
 interface AccountOption {
   id: number;
@@ -111,7 +99,7 @@ const EMPTY_FORM: MailTemplateForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -122,7 +110,7 @@ const EMPTY_FORM: MailTemplateForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -165,7 +153,7 @@ const EMPTY_FORM: MailTemplateForm = {
             placeholder="请选择发送账号"
             [options]="accountOptions()"
             [value]="form().accountId"
-            (valueChange)="onAccountChange($event)"
+            (valueChange)="patchForm('accountId', asNumber($event))"
           />
         </t-form-item>
         <t-form-item label="模板编码" name="code">
@@ -220,7 +208,7 @@ const EMPTY_FORM: MailTemplateForm = {
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -246,40 +234,19 @@ const EMPTY_FORM: MailTemplateForm = {
     </t-dialog>
   `,
 })
-export class MailTemplateListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<MailTemplateRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class MailTemplateListComponent extends CrudPage<MailTemplateRow, MailTemplateForm> {
+  protected readonly pageUrl = '/admin-api/system/mail-template/page';
+  protected readonly entityName = '模版';
 
   readonly queryCode = signal('');
   readonly queryName = signal('');
   readonly queryStatus = signal<number | null>(null);
-
   readonly accountOptions = signal<{ label: string; value: number }[]>([]);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<MailTemplateRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<MailTemplateForm>({ ...EMPTY_FORM });
 
   readonly statusOptions = [
     { label: '开启', value: 0 },
     { label: '禁用', value: 1 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'code', title: '模板编码', width: 160 },
@@ -291,50 +258,64 @@ export class MailTemplateListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 140, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): MailTemplateForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<MailTemplateRow>>>(
-          '/admin-api/system/mail-template/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              code: this.queryCode().trim(),
-              name: this.queryName().trim(),
-              ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-      void this.ensureAccounts();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载邮件模版失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override initExtra(): void {
+    void this.ensureAccounts();
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  protected override queryParams() {
+    return {
+      code: this.queryCode().trim(),
+      name: this.queryName().trim(),
+      status: this.queryStatus(),
+    };
   }
 
-  reset(): void {
+  toForm(template: MailTemplateRow): MailTemplateForm {
+    return {
+      accountId: template.accountId,
+      name: template.name,
+      code: template.code,
+      nickname: template.nickname ?? '',
+      title: template.title ?? '',
+      content: template.content ?? '',
+      paramsText: (template.params ?? []).join(','),
+      status: template.status,
+      remark: template.remark ?? '',
+    };
+  }
+
+  protected override toPayload(form: MailTemplateForm): Record<string, unknown> {
+    const params = form.paramsText
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    return {
+      accountId: form.accountId,
+      code: form.code.trim(),
+      name: form.name.trim(),
+      nickname: form.nickname.trim() || undefined,
+      title: form.title.trim(),
+      content: form.content,
+      params,
+      status: form.status,
+      remark: form.remark.trim() || undefined,
+    };
+  }
+
+  protected override validateForm(form: MailTemplateForm): string | null {
+    if (!form.accountId) return '请选择邮箱账号';
+    if (!form.code.trim() || !form.name.trim()) return '模板编码和名称不能为空';
+    return null;
+  }
+
+  protected override resetQuery(): void {
     this.queryCode.set('');
     this.queryName.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
   accountLabel(accountId?: number): string {
@@ -343,142 +324,13 @@ export class MailTemplateListComponent implements OnInit {
     );
   }
 
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
+  override openCreate(): void {
+    void this.ensureAccounts().then(() => super.openCreate());
   }
 
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
-  }
-
-  onAccountChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('accountId', single == null || single === '' ? null : Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  async openCreate(): Promise<void> {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
+  override async edit(row: MailTemplateRow): Promise<void> {
     await this.ensureAccounts();
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: MailTemplateRow): Promise<void> {
-    try {
-      const [result] = await Promise.all([
-        firstValueFrom(
-          this.http.get<ApiResult<MailTemplateRow>>('/admin-api/system/mail-template/get', {
-            params: { id: row.id },
-          }),
-        ),
-        this.ensureAccounts(),
-      ]);
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取模版失败');
-      const template = result.data;
-      this.editingId.set(template.id);
-      this.form.set({
-        accountId: template.accountId,
-        name: template.name,
-        code: template.code,
-        nickname: template.nickname ?? '',
-        title: template.title ?? '',
-        content: template.content ?? '',
-        paramsText: (template.params ?? []).join(','),
-        status: template.status,
-        remark: template.remark ?? '',
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取模版失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.accountId) {
-      this.message.warning('请选择邮箱账号');
-      return;
-    }
-    if (!form.code.trim() || !form.name.trim()) {
-      this.message.warning('模板编码和名称不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const params = form.paramsText
-        .split(',')
-        .map((item) => item.trim())
-        .filter(Boolean);
-      const body = {
-        id: this.editingId() ?? undefined,
-        accountId: form.accountId,
-        code: form.code.trim(),
-        name: form.name.trim(),
-        nickname: form.nickname.trim() || undefined,
-        title: form.title.trim(),
-        content: form.content,
-        params,
-        status: form.status,
-        remark: form.remark.trim() || undefined,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/mail-template/update'
-            : '/admin-api/system/mail-template/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新模版' : '已新增模版');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: MailTemplateRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/mail-template/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除模版');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  patchForm<K extends keyof MailTemplateForm>(key: K, value: MailTemplateForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
+    await super.edit(row);
   }
 
   private async ensureAccounts(): Promise<void> {
@@ -494,16 +346,7 @@ export class MailTemplateListComponent implements OnInit {
         (result.data ?? []).map((item) => ({ label: item.mail, value: item.id })),
       );
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载账号失败');
+      this.message.error(this.errorText(error, '加载账号失败'));
     }
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }
