@@ -61,6 +61,18 @@ export function buildRoutes(menus: MenuNode[]): Routes {
         import('./pages/login/login.component').then((m) => m.LoginComponent),
     },
     {
+      path: 'sso',
+      loadComponent: () =>
+        import('./pages/login/login.component').then((m) => m.LoginComponent),
+    },
+    {
+      path: 'social-login',
+      loadComponent: () =>
+        import('./pages/login/social-login.component').then(
+          (m) => m.SocialLoginComponent,
+        ),
+    },
+    {
       path: '',
       canActivate: [authGuard],
       loadComponent: () =>
