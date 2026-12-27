@@ -1,3 +1,5 @@
+import { PageResult } from '../pojo/page-result';
+
 /**
  * 将响应数据转换为与芋道 Jackson 配置一致的 JSON 友好格式：
  * - BigInt -> number（对应 Long 序列化为 JSON 数字）
@@ -16,6 +18,10 @@ export function normalizeJsonValue(value: unknown): unknown {
   }
   if (Array.isArray(value)) {
     return value.map((item) => normalizeJsonValue(item));
+  }
+  if (value instanceof PageResult) {
+    // 保持与 Java PageResult 一致的字段顺序：total 在前、list 在后
+    return { total: value.total, list: normalizeJsonValue(value.list) };
   }
   if (Buffer.isBuffer(value)) {
     return value;

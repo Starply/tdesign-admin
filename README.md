@@ -58,11 +58,17 @@
 - 请求上下文：`AsyncLocalStorage` 承载 `traceId`、`tenant-id`、当前登录用户，替代 Java 端 ThreadLocal；
 - 认证守卫：从 `Authorization: Bearer` / `token` 解析访问令牌，优先读取 Redis `oauth2_access_token:{token}`，缺失时回源 MySQL 令牌表；`@PermitAll()` 免登录；
 - 多租户守卫：`tenant-id` 解析、登录用户租户回填、越权校验、`@TenantIgnore()` 忽略；已接入租户合法性校验（不存在 / 禁用 / 过期）；
-- 数据层作用域：Prisma 代理自动追加 `deleted = false` 与当前 `tenant_id` 条件，新增自动补全 `tenant_id`，支持 `RequestContext.runWithoutTenant` / `runWithTenant` / `runWithDeleted` 与交互式事务；
-- system 模块（认证闭环已完成）：`POST /system/auth/login`、`POST /system/auth/logout`、`POST /system/auth/refresh-token`、`GET /system/auth/get-permission-info`，以及租户解析 `GET /system/tenant/get-id-by-name`、`simple-list`、`get-by-website`；令牌缓存、登录日志与密码 BCrypt 校验与 Java 端共用同一 MySQL/Redis 数据；
-- 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，支持 `system:*` 操作权限与角色校验，后续控制器按 Java 端注解逐个接入；
+- 数据层作用域：Prisma 代理自动追加 `deleted = false` 与当前 `tenant_id` 条件，新增自动补全 `tenant_id`，支持 `RequestContext.runWithoutTenant` / `runWithTenant` / `runWithDeleted` 与交互式事务；同时将 MySQL DATETIME 按 `Asia/Shanghai (+08:00)` 与 Java `LocalDateTime` 对齐读写；
+- system 模块（认证 + 核心模块已完成）：
+  - 认证闭环：`POST /system/auth/login`、`logout`、`refresh-token`、`GET /system/auth/get-permission-info`；
+  - 权限分配：`/system/permission/list-role-menus`、`assign-role-menu`、`assign-role-data-scope`、`list-user-roles`、`assign-user-role`；
+  - 角色：分页/列表/详情/新增/修改/删除/批量删除/导出 Excel；
+  - 菜单：列表（按租户套餐过滤）/精简列表/详情/新增/修改/删除/批量删除；
+  - 用户：分页/列表/详情/精简列表/按昵称查询/新增/修改/删除/批量删除/改密/启停/导出/导入模板/导入（支持更新已有）；删除与禁用时同步吊销该用户全部令牌；
+  - 配套只读接口：部门列表/精简列表、岗位精简列表（供用户、角色页面使用）；字典标签读取用于导出；
+- 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，角色/菜单/用户/权限控制器已按 Java 端注解接入；权限变更后清理与 Java 端共用的 Spring Cache 键；
 - 其他：Redis 服务封装、请求访问日志、Swagger（`/swagger-ui`、`/v3/api-docs`）、健康检查 `/admin-api/health`；
-- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；短信 / 扫码 / 社交 / 注册登录及各业务 CRUD 随后续批次迁移。
+- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；租户 CRUD、部门/岗位 CRUD、字典/地区/通知/消息/邮件/短信/OAuth2/日志及短信/扫码/社交/注册登录随后续批次迁移。
 
 ## 快速开始
 

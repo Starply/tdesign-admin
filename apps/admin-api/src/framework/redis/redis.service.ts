@@ -62,6 +62,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** 按通配符删除缓存键，对应芋道 Spring Cache 的 @CacheEvict(allEntries = true) */
+  async deleteByPattern(pattern: string): Promise<void> {
+    const keys = await this.client.keys(pattern);
+    if (keys.length > 0) {
+      await this.client.del(...keys);
+    }
+  }
+
   /** 校验 Redis 连接是否可用 */
   async ping(): Promise<boolean> {
     try {

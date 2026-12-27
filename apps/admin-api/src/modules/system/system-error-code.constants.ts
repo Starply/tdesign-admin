@@ -47,6 +47,16 @@ export const SystemErrorCodeConstants = {
   USER_ADMIN_NOT_ALLOW_DISABLE: new ErrorCode(1_002_003_012, '超级管理员或租户管理员账号不能禁用'),
   USER_ADMIN_NOT_ALLOW_DELETE: new ErrorCode(1_002_003_013, '超级管理员或租户管理员账号不能删除'),
 
+  // ========== 部门模块 1-002-004-000 ==========
+  DEPT_NAME_DUPLICATE: new ErrorCode(1_002_004_000, '已经存在该名字的部门'),
+  DEPT_PARENT_NOT_EXITS: new ErrorCode(1_002_004_001, '父级部门不存在'),
+  DEPT_NOT_FOUND: new ErrorCode(1_002_004_002, '当前部门不存在'),
+  DEPT_EXITS_CHILDREN: new ErrorCode(1_002_004_003, '存在子部门，无法删除'),
+  DEPT_PARENT_ERROR: new ErrorCode(1_002_004_004, '不能设置自己为父部门'),
+  DEPT_NOT_ENABLE: new ErrorCode(1_002_004_006, '部门({})不处于开启状态，不允许选择'),
+  DEPT_PARENT_IS_CHILD: new ErrorCode(1_002_004_007, '不能设置自己的子部门为父部门'),
+  DEPT_NOT_IN_SCOPE: new ErrorCode(1_002_004_008, '部门({})不在数据权限范围内，禁止操作'),
+
   // ========== 岗位模块 1-002-005-000 ==========
   POST_NOT_FOUND: new ErrorCode(1_002_005_000, '当前岗位不存在'),
   POST_NOT_ENABLE: new ErrorCode(1_002_005_001, '岗位({}) 不处于开启状态，不允许选择'),

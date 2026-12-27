@@ -52,6 +52,34 @@ function mergeWhereKeepUnique(existing: unknown, filters: Record<string, unknown
   return merged;
 }
 
+/**
+ * MySQL DATETIME 为不带时区的本地时间，芋道 Java 使用系统时区（Asia/Shanghai，+08:00）的
+ * LocalDateTime 读写，而 Prisma 按 UTC 解析 DATETIME，因此需要在代理层对写入的 Date
+ * 加 8 小时、对读取到的 Date 减 8 小时，保证与 Java 端读写同一份数据时的语义一致。
+ */
+const MYSQL_DATETIME_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/** 递归平移对象/数组中的 Date 值，保留 Decimal、Buffer 等类实例原样 */
+function shiftDates(value: unknown, offsetMs: number): unknown {
+  if (value instanceof Date) {
+    return new Date(value.getTime() + offsetMs);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => shiftDates(item, offsetMs));
+  }
+  if (value !== null && typeof value === 'object') {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype === Object.prototype || prototype === null) {
+      const result: Record<string, unknown> = {};
+      for (const [key, item] of Object.entries(value)) {
+        result[key] = shiftDates(item, offsetMs);
+      }
+      return result;
+    }
+  }
+  return value;
+}
+
 /** 根据当前请求上下文改写 Prisma 查询参数 */
 function scopeArgs(
   meta: ModelMeta,
@@ -144,7 +172,13 @@ function wrapModelDelegate<T extends object>(modelName: string, delegate: T, ten
       }
       return (...args: unknown[]) => {
         const scopedArgs = scopeArgs(meta, String(property), args, tenantEnabled);
-        return value.apply(target, scopedArgs);
+        // 写入前将 Date 平移为 Asia/Shanghai 本地时间，读取结果再平移回真实时间戳
+        const writeArgs = shiftDates(scopedArgs, MYSQL_DATETIME_OFFSET_MS) as unknown[];
+        const result = value.apply(target, writeArgs);
+        if (result && typeof result.then === 'function') {
+          return result.then((res: unknown) => shiftDates(res, -MYSQL_DATETIME_OFFSET_MS));
+        }
+        return result;
       };
     },
   });

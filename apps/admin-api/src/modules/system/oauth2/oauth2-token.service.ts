@@ -10,7 +10,6 @@ import { GlobalErrorCodeConstants } from '../../../common/exception/global-error
 import { exception0 } from '../../../common/exception/service-exception.util';
 import { PrismaService } from '../../../framework/prisma/prisma.service';
 import { RedisService } from '../../../framework/redis/redis.service';
-import { UserService } from '../user/user.service';
 import { OAuth2ClientService } from './oauth2-client.service';
 
 /** 写入 Redis 的访问令牌缓存结构，字段与 Java OAuth2AccessTokenDO 的 JSON 对齐 */
@@ -37,7 +36,6 @@ export class OAuth2TokenService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly oauth2ClientService: OAuth2ClientService,
-    private readonly userService: UserService,
   ) {}
 
   /** 创建访问令牌（包含刷新令牌） */
@@ -77,6 +75,53 @@ export class OAuth2TokenService {
       throw exception0(GlobalErrorCodeConstants.UNAUTHORIZED.code, '刷新令牌已过期');
     }
     return this.createAccessTokenFromRefresh(refreshTokenDO, client);
+  }
+
+  /** 移除指定用户的全部登录令牌，对应芋道 removeAdminUserTokens（用户禁用、删除、导入禁用时调用） */
+  async removeAdminUserTokens(userIds: bigint[]): Promise<void> {
+    const uniqueIds = [...new Set(userIds.map((id) => id.toString()))].map((id) => BigInt(id));
+    if (uniqueIds.length === 0) {
+      return;
+    }
+    const batchSize = 500;
+    const tokenKeys = new Set<string>();
+    for (let index = 0; index < uniqueIds.length; index += batchSize) {
+      const batch = uniqueIds.slice(index, index + batchSize);
+      const where = { user_id: { in: batch }, user_type: UserTypeEnum.ADMIN };
+      const [codes, refreshTokens, accessTokens] = await Promise.all([
+        this.prisma.client.system_oauth2_code.findMany({ where }),
+        this.prisma.client.system_oauth2_refresh_token.findMany({ where }),
+        this.prisma.client.system_oauth2_access_token.findMany({ where }),
+      ]);
+      if (codes.length > 0) {
+        await this.prisma.client.system_oauth2_code.updateMany({
+          where: { id: { in: codes.map((item) => item.id) } },
+          data: { deleted: true },
+        });
+      }
+      if (accessTokens.length > 0) {
+        await this.prisma.client.system_oauth2_access_token.updateMany({
+          where: { id: { in: accessTokens.map((item) => item.id) } },
+          data: { deleted: true },
+        });
+      }
+      if (refreshTokens.length > 0) {
+        await this.prisma.client.system_oauth2_refresh_token.updateMany({
+          where: { id: { in: refreshTokens.map((item) => item.id) } },
+          data: { deleted: true },
+        });
+      }
+      for (const token of accessTokens) {
+        tokenKeys.add(token.access_token);
+        tokenKeys.add(token.refresh_token);
+      }
+      for (const token of refreshTokens) {
+        tokenKeys.add(token.refresh_token);
+      }
+    }
+    if (tokenKeys.size > 0) {
+      await this.redis.delete(...[...tokenKeys].map((token) => this.buildCacheKey(token)));
+    }
   }
 
   /** 删除访问令牌，同时删除同一刷新令牌下的全部访问令牌与刷新令牌 */
@@ -172,7 +217,7 @@ export class OAuth2TokenService {
       return {};
     }
     if (userType === UserTypeEnum.ADMIN) {
-      const user = await this.userService.getUser(userId);
+      const user = await this.prisma.client.system_users.findFirst({ where: { id: userId } });
       if (!user) {
         return {};
       }
