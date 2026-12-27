@@ -5,7 +5,7 @@
 目标技术栈：
 
 - 前端：Angular 22 + `tdesign-ng`（`@tdesign-ng/components`）
-- 后端：NestJS（后续排期）
+- 后端：NestJS（基础框架已搭建，位于 `apps/admin-api`）
 - 工程：pnpm monorepo，不抽 shared 包，前后端可各自复制出去独立运行
 
 ## 当前状态
@@ -43,19 +43,38 @@
 
 > `tdesign-ng` 目前是社区 0.x 预发布组件库（非 TDesign 官方 Angular 版本），生产使用需锁定精确版本并做内部 UI 封装。
 
+## 后端基础框架（apps/admin-api）
+
+参考 `yudao-boot-mini`，已按同一 API 契约搭建 NestJS 基础框架（业务模块迁移后续分批进行）：
+
+- 工程：NestJS 12 + TypeScript + Prisma 6 + Redis（ioredis），全局前缀 `/admin-api`，默认端口 `48080`；
+- 统一响应：`TransformInterceptor` 包装为 `{ code, msg, data }`，成功码 `0`；BigInt / Date / Decimal 按芋道 Jackson 规则转换；
+- 全局异常：业务异常 `ServiceException`、参数校验、404/413/429、Prisma 异常统一映射，**HTTP 状态码保持 200**，与 Java 端行为一致；
+- 分页与模型：`PageParam`（`pageNo/pageSize` 校验）、`PageResult`、`CommonResult`、错误码与业务异常工具；
+- 请求上下文：`AsyncLocalStorage` 承载 `traceId`、`tenant-id`、当前登录用户，替代 Java 端 ThreadLocal；
+- 认证守卫：从 `Authorization: Bearer` / `token` 解析访问令牌，优先读取 Redis `oauth2_access_token:{token}`，缺失时回源 MySQL 令牌表；`@PermitAll()` 免登录；
+- 多租户守卫：`tenant-id` 解析、登录用户租户回填、越权校验、`@TenantIgnore()` 忽略；租户合法性校验待租户模块迁移时补充；
+- 数据层作用域：Prisma 代理自动追加 `deleted = false` 与当前 `tenant_id` 条件，新增自动补全 `tenant_id`，支持 `RequestContext.runWithoutTenant` / `runWithTenant` / `runWithDeleted` 与交互式事务；
+- 其他：Redis 服务封装、请求访问日志、Swagger（`/swagger-ui`、`/v3/api-docs`）、健康检查 `/admin-api/health`；
+- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；`@PreAuthorize` 权限校验待权限模块迁移时接入。
+
 ## 快速开始
 
 环境要求：Node.js >= 22.12、pnpm >= 10。
 
 ```bash
+cp apps/admin-api/.env.example apps/admin-api/.env  # 先按本机环境修改数据库/Redis
 pnpm install
-pnpm dev        # 启动 Angular 开发服务器 http://127.0.0.1:4200
-pnpm build      # 生产构建
+pnpm dev          # 启动 Angular 开发服务器 http://127.0.0.1:4200
+pnpm build        # 前端生产构建
+pnpm dev:api      # 启动 NestJS 后端 http://127.0.0.1:48080/admin-api
+pnpm build:api    # 后端生产构建
 ```
 
 联调方式：
 
 - `apps/admin-web/proxy.conf.json` 把 `/admin-api` 代理到 `http://127.0.0.1:48080`；
+- 当前前端仍默认联调本机 Java 后端（`48080`），NestJS 后端同端口，联调时二选一启动；
 - 登录前自动用租户名换取 `tenant-id`，与旧前端行为一致；
 - 默认账号：`admin / admin123`，租户名 `芋道源码`；
 - 项目不再内置 Mock，所有页面直接请求真实后端（需先启动后端服务）。
@@ -65,13 +84,14 @@ pnpm build      # 生产构建
 ```text
 tdesign-admin/
 ├─ apps/
-│  └─ admin-web/     # Angular 前端（本轮）
+│  ├─ admin-web/     # Angular 前端
+│  └─ admin-api/     # NestJS 后端（基础框架）
 ├─ docs/             # 现状、可行性、迁移方案、验证记录
 ├─ pnpm-workspace.yaml
 └─ package.json
 ```
 
-后续新增 `apps/admin-api`（NestJS），与 `admin-web` 平级，各自独立安装与启动。
+`admin-web` 与 `admin-api` 平级，各自独立安装与启动，互不 import。
 
 ## 已对接后端与已知差异
 

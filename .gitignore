@@ -4,4 +4,6 @@ dist/
 *.log
 .DS_Store
 .env.local
+apps/admin-api/.env
 coverage/
+*.tsbuildinfo

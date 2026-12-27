@@ -1,0 +1,986 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_api_access_log {
+  id               BigInt   @id @default(autoincrement())
+  trace_id         String   @default("") @db.VarChar(64)
+  user_id          BigInt   @default(0)
+  user_type        Int      @default(0) @db.TinyInt
+  application_name String   @db.VarChar(50)
+  request_method   String   @default("") @db.VarChar(16)
+  request_url      String   @default("") @db.VarChar(255)
+  request_params   String?  @db.Text
+  response_body    String?  @db.Text
+  user_ip          String   @db.VarChar(50)
+  user_agent       String   @db.VarChar(512)
+  operate_module   String?  @db.VarChar(50)
+  operate_name     String?  @db.VarChar(50)
+  operate_type     Int?     @default(0) @db.TinyInt
+  begin_time       DateTime @db.DateTime(0)
+  end_time         DateTime @db.DateTime(0)
+  duration         Int
+  result_code      Int      @default(0)
+  result_msg       String?  @default("") @db.VarChar(512)
+  creator          String?  @default("") @db.VarChar(64)
+  create_time      DateTime @default(now()) @db.DateTime(0)
+  updater          String?  @default("") @db.VarChar(64)
+  update_time      DateTime @default(now()) @db.DateTime(0)
+  deleted          Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id        BigInt   @default(0)
+
+  @@index([create_time], map: "idx_create_time")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_api_error_log {
+  id                           BigInt    @id @default(autoincrement())
+  trace_id                     String    @db.VarChar(64)
+  user_id                      BigInt    @default(0)
+  user_type                    Int       @default(0) @db.TinyInt
+  application_name             String    @db.VarChar(50)
+  request_method               String    @db.VarChar(16)
+  request_url                  String    @db.VarChar(255)
+  request_params               String    @db.VarChar(8000)
+  user_ip                      String    @db.VarChar(50)
+  user_agent                   String    @db.VarChar(512)
+  exception_time               DateTime  @db.DateTime(0)
+  exception_name               String    @default("") @db.VarChar(128)
+  exception_message            String    @db.Text
+  exception_root_cause_message String    @db.Text
+  exception_stack_trace        String    @db.Text
+  exception_class_name         String    @db.VarChar(512)
+  exception_file_name          String    @db.VarChar(512)
+  exception_method_name        String    @db.VarChar(512)
+  exception_line_number        Int
+  process_status               Int       @db.TinyInt
+  process_time                 DateTime? @db.DateTime(0)
+  process_user_id              Int?      @default(0)
+  creator                      String?   @default("") @db.VarChar(64)
+  create_time                  DateTime  @default(now()) @db.DateTime(0)
+  updater                      String?   @default("") @db.VarChar(64)
+  update_time                  DateTime  @default(now()) @db.DateTime(0)
+  deleted                      Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id                    BigInt    @default(0)
+
+  @@index([create_time], map: "idx_create_time")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_codegen_column {
+  id                       BigInt   @id @default(autoincrement())
+  table_id                 BigInt
+  column_name              String   @db.VarChar(200)
+  data_type                String   @db.VarChar(100)
+  column_comment           String   @db.VarChar(500)
+  nullable                 Boolean  @db.Bit(1)
+  primary_key              Boolean  @db.Bit(1)
+  ordinal_position         Int
+  java_type                String   @db.VarChar(32)
+  java_field               String   @db.VarChar(64)
+  dict_type                String?  @default("") @db.VarChar(200)
+  example                  String?  @db.VarChar(64)
+  create_operation         Boolean  @db.Bit(1)
+  update_operation         Boolean  @db.Bit(1)
+  list_operation           Boolean  @db.Bit(1)
+  list_operation_condition String   @default("=") @db.VarChar(32)
+  list_operation_result    Boolean  @db.Bit(1)
+  html_type                String   @db.VarChar(32)
+  creator                  String?  @default("") @db.VarChar(64)
+  create_time              DateTime @default(now()) @db.DateTime(0)
+  updater                  String?  @default("") @db.VarChar(64)
+  update_time              DateTime @default(now()) @db.DateTime(0)
+  deleted                  Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+
+  @@index([table_id], map: "idx_table_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_codegen_table {
+  id                    BigInt   @id @default(autoincrement())
+  data_source_config_id BigInt
+  scene                 Int      @default(1) @db.TinyInt
+  table_name            String   @default("") @db.VarChar(200)
+  table_comment         String   @default("") @db.VarChar(500)
+  remark                String?  @db.VarChar(500)
+  module_name           String   @db.VarChar(30)
+  business_name         String   @db.VarChar(30)
+  class_name            String   @default("") @db.VarChar(100)
+  class_comment         String   @db.VarChar(50)
+  author                String   @db.VarChar(50)
+  template_type         Int      @default(1) @db.TinyInt
+  front_type            Int      @db.TinyInt
+  parent_menu_id        BigInt?
+  master_table_id       BigInt?
+  sub_join_column_id    BigInt?
+  sub_join_many         Boolean? @db.Bit(1)
+  tree_parent_column_id BigInt?
+  tree_name_column_id   BigInt?
+  creator               String?  @default("") @db.VarChar(64)
+  create_time           DateTime @default(now()) @db.DateTime(0)
+  updater               String?  @default("") @db.VarChar(64)
+  update_time           DateTime @default(now()) @db.DateTime(0)
+  deleted               Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_config {
+  id          BigInt   @id @default(autoincrement())
+  category    String   @db.VarChar(50)
+  type        Int      @db.TinyInt
+  name        String   @default("") @db.VarChar(100)
+  config_key  String   @default("") @db.VarChar(100)
+  value       String   @default("") @db.VarChar(500)
+  visible     Boolean  @db.Bit(1)
+  remark      String?  @db.VarChar(500)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+
+  @@index([config_key], map: "idx_config_key")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_data_source_config {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @default("") @db.VarChar(100)
+  url         String   @db.VarChar(1024)
+  username    String   @db.VarChar(255)
+  password    String   @default("") @db.VarChar(255)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_file {
+  id          BigInt   @id @default(autoincrement())
+  config_id   BigInt?
+  name        String?  @db.VarChar(256)
+  path        String   @db.VarChar(512)
+  url         String   @db.VarChar(1024)
+  type        String?  @db.VarChar(128)
+  size        Int
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_file_config {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(63)
+  storage     Int      @db.TinyInt
+  remark      String?  @db.VarChar(255)
+  master      Boolean  @db.Bit(1)
+  config      String   @db.VarChar(4096)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_file_content {
+  id          BigInt   @id @default(autoincrement())
+  config_id   BigInt
+  path        String   @db.VarChar(512)
+  content     Bytes    @db.MediumBlob
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+
+  @@index([config_id, path], map: "idx_config_id_path")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_job {
+  id              BigInt   @id @default(autoincrement())
+  name            String   @db.VarChar(32)
+  status          Int      @db.TinyInt
+  handler_name    String   @db.VarChar(64)
+  handler_param   String?  @db.VarChar(255)
+  cron_expression String   @db.VarChar(32)
+  retry_count     Int      @default(0)
+  retry_interval  Int      @default(0)
+  monitor_timeout Int      @default(0)
+  creator         String?  @default("") @db.VarChar(64)
+  create_time     DateTime @default(now()) @db.DateTime(0)
+  updater         String?  @default("") @db.VarChar(64)
+  update_time     DateTime @default(now()) @db.DateTime(0)
+  deleted         Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model infra_job_log {
+  id            BigInt    @id @default(autoincrement())
+  job_id        BigInt
+  handler_name  String    @db.VarChar(64)
+  handler_param String?   @db.VarChar(255)
+  execute_index Int       @default(1) @db.TinyInt
+  begin_time    DateTime  @db.DateTime(0)
+  end_time      DateTime? @db.DateTime(0)
+  duration      Int?
+  status        Int       @db.TinyInt
+  result        String?   @default("") @db.VarChar(4000)
+  creator       String?   @default("") @db.VarChar(64)
+  create_time   DateTime  @default(now()) @db.DateTime(0)
+  updater       String?   @default("") @db.VarChar(64)
+  update_time   DateTime  @default(now()) @db.DateTime(0)
+  deleted       Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+
+  @@index([create_time], map: "idx_create_time")
+  @@index([job_id], map: "idx_job_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_dept {
+  id             BigInt   @id @default(autoincrement())
+  name           String   @default("") @db.VarChar(30)
+  parent_id      BigInt   @default(0)
+  sort           Int      @default(0)
+  leader_user_id BigInt?
+  phone          String?  @db.VarChar(11)
+  email          String?  @db.VarChar(50)
+  status         Int      @db.TinyInt
+  creator        String?  @default("") @db.VarChar(64)
+  create_time    DateTime @default(now()) @db.DateTime(0)
+  updater        String?  @default("") @db.VarChar(64)
+  update_time    DateTime @default(now()) @db.DateTime(0)
+  deleted        Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id      BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_dict_data {
+  id          BigInt   @id @default(autoincrement())
+  sort        Int      @default(0)
+  label       String   @default("") @db.VarChar(100)
+  value       String   @default("") @db.VarChar(100)
+  dict_type   String   @default("") @db.VarChar(100)
+  status      Int      @default(0) @db.TinyInt
+  color_type  String?  @default("") @db.VarChar(100)
+  css_class   String?  @default("") @db.VarChar(100)
+  remark      String?  @db.VarChar(500)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_dict_type {
+  id           BigInt    @id @default(autoincrement())
+  name         String    @default("") @db.VarChar(100)
+  type         String    @default("") @db.VarChar(100)
+  status       Int       @default(0) @db.TinyInt
+  remark       String?   @db.VarChar(500)
+  creator      String?   @default("") @db.VarChar(64)
+  create_time  DateTime  @default(now()) @db.DateTime(0)
+  updater      String?   @default("") @db.VarChar(64)
+  update_time  DateTime  @default(now()) @db.DateTime(0)
+  deleted      Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+  deleted_time DateTime? @db.DateTime(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_login_log {
+  id          BigInt   @id @default(autoincrement())
+  log_type    BigInt
+  trace_id    String   @default("") @db.VarChar(64)
+  user_id     BigInt   @default(0)
+  user_type   Int      @default(0) @db.TinyInt
+  username    String   @default("") @db.VarChar(50)
+  result      Int      @db.TinyInt
+  user_ip     String   @db.VarChar(50)
+  user_agent  String   @db.VarChar(512)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+
+  @@index([create_time], map: "idx_create_time")
+  @@index([username], map: "idx_username")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_mail_account {
+  id              BigInt   @id @default(autoincrement())
+  mail            String   @db.VarChar(255)
+  username        String   @db.VarChar(255)
+  password        String   @db.VarChar(255)
+  host            String   @db.VarChar(255)
+  port            Int
+  ssl_enable      Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  starttls_enable Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  timeout         Int      @default(0)
+  creator         String?  @default("") @db.VarChar(64)
+  create_time     DateTime @default(now()) @db.DateTime(0)
+  updater         String?  @default("") @db.VarChar(64)
+  update_time     DateTime @default(now()) @db.DateTime(0)
+  deleted         Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_mail_log {
+  id                BigInt    @id @default(autoincrement())
+  user_id           BigInt?
+  user_type         Int?      @db.TinyInt
+  to_mails          String    @db.VarChar(1024)
+  cc_mails          String?   @db.VarChar(1024)
+  bcc_mails         String?   @db.VarChar(1024)
+  account_id        BigInt
+  from_mail         String    @db.VarChar(255)
+  template_id       BigInt
+  template_code     String    @db.VarChar(63)
+  template_nickname String?   @db.VarChar(255)
+  template_title    String    @db.VarChar(255)
+  template_content  String    @db.Text
+  template_params   String    @db.VarChar(255)
+  send_status       Int       @default(0) @db.TinyInt
+  send_time         DateTime? @db.DateTime(0)
+  send_message_id   String?   @db.VarChar(255)
+  send_exception    String?   @db.VarChar(4096)
+  creator           String?   @default("") @db.VarChar(64)
+  create_time       DateTime  @default(now()) @db.DateTime(0)
+  updater           String?   @default("") @db.VarChar(64)
+  update_time       DateTime  @default(now()) @db.DateTime(0)
+  deleted           Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_mail_template {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(63)
+  code        String   @db.VarChar(63)
+  account_id  BigInt
+  nickname    String?  @db.VarChar(255)
+  title       String   @db.VarChar(255)
+  content     String   @db.VarChar(10240)
+  params      String   @db.VarChar(255)
+  status      Int      @db.TinyInt
+  remark      String?  @db.VarChar(255)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_menu {
+  id             BigInt   @id @default(autoincrement())
+  name           String   @db.VarChar(50)
+  permission     String   @default("") @db.VarChar(100)
+  type           Int      @db.TinyInt
+  sort           Int      @default(0)
+  parent_id      BigInt   @default(0)
+  path           String?  @default("") @db.VarChar(200)
+  icon           String?  @default("#") @db.VarChar(100)
+  component      String?  @db.VarChar(255)
+  component_name String?  @db.VarChar(255)
+  status         Int      @default(0) @db.TinyInt
+  visible        Boolean  @default(dbgenerated("b'1'")) @db.Bit(1)
+  keep_alive     Boolean  @default(dbgenerated("b'1'")) @db.Bit(1)
+  always_show    Boolean  @default(dbgenerated("b'1'")) @db.Bit(1)
+  creator        String?  @default("") @db.VarChar(64)
+  create_time    DateTime @default(now()) @db.DateTime(0)
+  updater        String?  @default("") @db.VarChar(64)
+  update_time    DateTime @default(now()) @db.DateTime(0)
+  deleted        Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// The underlying table does not contain a valid unique identifier and can therefore currently not be handled by Prisma Client.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_menu_bak_20261215 {
+  id             BigInt   @default(0)
+  name           String   @db.VarChar(50)
+  permission     String   @default("") @db.VarChar(100)
+  type           Int      @db.TinyInt
+  sort           Int      @default(0)
+  parent_id      BigInt   @default(0)
+  path           String?  @default("") @db.VarChar(200)
+  icon           String?  @default("#") @db.VarChar(100)
+  component      String?  @db.VarChar(255)
+  component_name String?  @db.VarChar(255)
+  status         Int      @default(0) @db.TinyInt
+  visible        Boolean  @default(dbgenerated("b'1'")) @db.Bit(1)
+  keep_alive     Boolean  @default(dbgenerated("b'1'")) @db.Bit(1)
+  always_show    Boolean  @default(dbgenerated("b'1'")) @db.Bit(1)
+  creator        String?  @default("") @db.VarChar(64)
+  create_time    DateTime @default(now()) @db.DateTime(0)
+  updater        String?  @default("") @db.VarChar(64)
+  update_time    DateTime @default(now()) @db.DateTime(0)
+  deleted        Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+
+  @@ignore
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_notice {
+  id          BigInt   @id @default(autoincrement())
+  title       String   @db.VarChar(50)
+  content     String   @db.Text
+  type        Int      @db.TinyInt
+  status      Int      @default(0) @db.TinyInt
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_notify_message {
+  id                BigInt    @id @default(autoincrement())
+  user_id           BigInt
+  user_type         Int       @db.TinyInt
+  template_id       BigInt
+  template_code     String    @db.VarChar(64)
+  template_nickname String    @db.VarChar(63)
+  template_content  String    @db.VarChar(1024)
+  template_type     Int
+  template_params   String    @db.VarChar(255)
+  read_status       Boolean   @db.Bit(1)
+  read_time         DateTime? @db.DateTime(0)
+  creator           String?   @default("") @db.VarChar(64)
+  create_time       DateTime  @default(now()) @db.DateTime(0)
+  updater           String?   @default("") @db.VarChar(64)
+  update_time       DateTime  @default(now()) @db.DateTime(0)
+  deleted           Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id         BigInt    @default(0)
+
+  @@index([user_id, user_type, read_status], map: "idx_user_id_user_type_read_status")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_notify_template {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(63)
+  code        String   @db.VarChar(64)
+  nickname    String   @db.VarChar(255)
+  content     String   @db.VarChar(1024)
+  type        Int      @db.TinyInt
+  params      String?  @db.VarChar(255)
+  status      Int      @db.TinyInt
+  remark      String?  @db.VarChar(255)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_oauth2_access_token {
+  id            BigInt   @id @default(autoincrement())
+  user_id       BigInt
+  user_type     Int      @db.TinyInt
+  user_info     String   @db.VarChar(512)
+  access_token  String   @db.VarChar(255)
+  refresh_token String   @db.VarChar(32)
+  client_id     String   @db.VarChar(255)
+  scopes        String?  @db.VarChar(255)
+  expires_time  DateTime @db.DateTime(0)
+  creator       String?  @default("") @db.VarChar(64)
+  create_time   DateTime @default(now()) @db.DateTime(0)
+  updater       String?  @default("") @db.VarChar(64)
+  update_time   DateTime @default(now()) @db.DateTime(0)
+  deleted       Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id     BigInt   @default(0)
+
+  @@index([access_token], map: "idx_access_token")
+  @@index([refresh_token], map: "idx_refresh_token")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_oauth2_approve {
+  id           BigInt   @id @default(autoincrement())
+  user_id      BigInt
+  user_type    Int      @db.TinyInt
+  client_id    String   @db.VarChar(255)
+  scope        String   @default("") @db.VarChar(255)
+  approved     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  expires_time DateTime @db.DateTime(0)
+  creator      String?  @default("") @db.VarChar(64)
+  create_time  DateTime @default(now()) @db.DateTime(0)
+  updater      String?  @default("") @db.VarChar(64)
+  update_time  DateTime @default(now()) @db.DateTime(0)
+  deleted      Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id    BigInt   @default(0)
+
+  @@index([user_id, user_type, client_id], map: "idx_user_id_user_type_client_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_oauth2_client {
+  id                             BigInt   @id @default(autoincrement())
+  client_id                      String   @db.VarChar(255)
+  secret                         String   @db.VarChar(255)
+  name                           String   @db.VarChar(255)
+  logo                           String   @db.VarChar(255)
+  description                    String?  @db.VarChar(255)
+  status                         Int      @db.TinyInt
+  access_token_validity_seconds  Int
+  refresh_token_validity_seconds Int
+  redirect_uris                  String   @db.VarChar(255)
+  authorized_grant_types         String   @db.VarChar(255)
+  scopes                         String?  @db.VarChar(255)
+  auto_approve_scopes            String?  @db.VarChar(255)
+  authorities                    String?  @db.VarChar(255)
+  resource_ids                   String?  @db.VarChar(255)
+  additional_information         String?  @db.VarChar(4096)
+  creator                        String?  @default("") @db.VarChar(64)
+  create_time                    DateTime @default(now()) @db.DateTime(0)
+  updater                        String?  @default("") @db.VarChar(64)
+  update_time                    DateTime @default(now()) @db.DateTime(0)
+  deleted                        Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+
+  @@index([client_id], map: "idx_client_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_oauth2_code {
+  id           BigInt   @id @default(autoincrement())
+  user_id      BigInt
+  user_type    Int      @db.TinyInt
+  code         String   @db.VarChar(32)
+  client_id    String   @db.VarChar(255)
+  scopes       String?  @default("") @db.VarChar(255)
+  expires_time DateTime @db.DateTime(0)
+  redirect_uri String?  @db.VarChar(255)
+  state        String   @default("") @db.VarChar(255)
+  creator      String?  @default("") @db.VarChar(64)
+  create_time  DateTime @default(now()) @db.DateTime(0)
+  updater      String?  @default("") @db.VarChar(64)
+  update_time  DateTime @default(now()) @db.DateTime(0)
+  deleted      Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id    BigInt   @default(0)
+
+  @@index([code], map: "idx_code")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_oauth2_refresh_token {
+  id            BigInt   @id @default(autoincrement())
+  user_id       BigInt
+  refresh_token String   @db.VarChar(32)
+  user_type     Int      @db.TinyInt
+  client_id     String   @db.VarChar(255)
+  scopes        String?  @db.VarChar(255)
+  expires_time  DateTime @db.DateTime(0)
+  creator       String?  @default("") @db.VarChar(64)
+  create_time   DateTime @default(now()) @db.DateTime(0)
+  updater       String?  @default("") @db.VarChar(64)
+  update_time   DateTime @default(now()) @db.DateTime(0)
+  deleted       Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id     BigInt   @default(0)
+
+  @@index([refresh_token], map: "idx_refresh_token")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_operate_log {
+  id             BigInt   @id @default(autoincrement())
+  trace_id       String   @default("") @db.VarChar(64)
+  user_id        BigInt
+  user_type      Int      @default(0) @db.TinyInt
+  type           String   @db.VarChar(50)
+  sub_type       String   @db.VarChar(50)
+  biz_id         BigInt
+  action         String   @default("") @db.VarChar(2000)
+  success        Boolean  @default(dbgenerated("b'1'")) @db.Bit(1)
+  extra          String   @default("") @db.VarChar(2000)
+  request_method String?  @default("") @db.VarChar(16)
+  request_url    String?  @default("") @db.VarChar(255)
+  user_ip        String?  @db.VarChar(50)
+  user_agent     String?  @db.VarChar(512)
+  creator        String?  @default("") @db.VarChar(64)
+  create_time    DateTime @default(now()) @db.DateTime(0)
+  updater        String?  @default("") @db.VarChar(64)
+  update_time    DateTime @default(now()) @db.DateTime(0)
+  deleted        Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id      BigInt   @default(0)
+
+  @@index([create_time], map: "idx_create_time")
+  @@index([user_id], map: "idx_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_post {
+  id          BigInt   @id @default(autoincrement())
+  code        String   @db.VarChar(64)
+  name        String   @db.VarChar(50)
+  sort        Int
+  status      Int      @db.TinyInt
+  remark      String?  @db.VarChar(500)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_role {
+  id                  BigInt   @id @default(autoincrement())
+  name                String   @db.VarChar(30)
+  code                String   @db.VarChar(100)
+  sort                Int
+  data_scope          Int      @default(1) @db.TinyInt
+  data_scope_dept_ids String   @default("") @db.VarChar(500)
+  status              Int      @db.TinyInt
+  type                Int      @db.TinyInt
+  remark              String?  @db.VarChar(500)
+  creator             String?  @default("") @db.VarChar(64)
+  create_time         DateTime @default(now()) @db.DateTime(0)
+  updater             String?  @default("") @db.VarChar(64)
+  update_time         DateTime @default(now()) @db.DateTime(0)
+  deleted             Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id           BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_role_menu {
+  id          BigInt   @id @default(autoincrement())
+  role_id     BigInt
+  menu_id     BigInt
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+
+  @@index([role_id], map: "idx_role_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_sms_channel {
+  id           BigInt   @id @default(autoincrement())
+  signature    String   @db.VarChar(12)
+  code         String   @db.VarChar(63)
+  status       Int      @db.TinyInt
+  remark       String?  @db.VarChar(255)
+  api_key      String   @db.VarChar(128)
+  api_secret   String?  @db.VarChar(128)
+  callback_url String?  @db.VarChar(255)
+  creator      String?  @default("") @db.VarChar(64)
+  create_time  DateTime @default(now()) @db.DateTime(0)
+  updater      String?  @default("") @db.VarChar(64)
+  update_time  DateTime @default(now()) @db.DateTime(0)
+  deleted      Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_sms_code {
+  id          BigInt    @id @default(autoincrement())
+  mobile      String    @db.VarChar(11)
+  code        String    @db.VarChar(6)
+  create_ip   String    @db.VarChar(15)
+  scene       Int       @db.TinyInt
+  today_index Int       @db.TinyInt
+  used        Int       @db.TinyInt
+  used_time   DateTime? @db.DateTime(0)
+  used_ip     String?   @db.VarChar(255)
+  creator     String?   @default("") @db.VarChar(64)
+  create_time DateTime  @default(now()) @db.DateTime(0)
+  updater     String?   @default("") @db.VarChar(64)
+  update_time DateTime  @default(now()) @db.DateTime(0)
+  deleted     Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt    @default(0)
+
+  @@index([mobile], map: "idx_mobile")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_sms_log {
+  id               BigInt    @id @default(autoincrement())
+  channel_id       BigInt
+  channel_code     String    @db.VarChar(63)
+  template_id      BigInt
+  template_code    String    @db.VarChar(63)
+  template_type    Int       @db.TinyInt
+  template_content String    @db.Text
+  template_params  String    @db.Text
+  api_template_id  String    @db.VarChar(63)
+  mobile           String    @db.VarChar(11)
+  user_id          BigInt?
+  user_type        Int?      @db.TinyInt
+  send_status      Int       @default(0) @db.TinyInt
+  send_time        DateTime? @db.DateTime(0)
+  api_send_code    String?   @db.VarChar(63)
+  api_send_msg     String?   @db.VarChar(255)
+  api_request_id   String?   @db.VarChar(255)
+  api_serial_no    String?   @db.VarChar(255)
+  receive_status   Int       @default(0) @db.TinyInt
+  receive_time     DateTime? @db.DateTime(0)
+  api_receive_code String?   @db.VarChar(63)
+  api_receive_msg  String?   @db.VarChar(255)
+  creator          String?   @default("") @db.VarChar(64)
+  create_time      DateTime  @default(now()) @db.DateTime(0)
+  updater          String?   @default("") @db.VarChar(64)
+  update_time      DateTime  @default(now()) @db.DateTime(0)
+  deleted          Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_sms_template {
+  id              BigInt   @id @default(autoincrement())
+  type            Int      @db.TinyInt
+  status          Int      @db.TinyInt
+  code            String   @db.VarChar(63)
+  name            String   @db.VarChar(63)
+  content         String   @db.VarChar(255)
+  params          String   @db.VarChar(255)
+  remark          String?  @db.VarChar(255)
+  api_template_id String   @db.VarChar(63)
+  channel_id      BigInt
+  channel_code    String   @db.VarChar(63)
+  creator         String?  @default("") @db.VarChar(64)
+  create_time     DateTime @default(now()) @db.DateTime(0)
+  updater         String?  @default("") @db.VarChar(64)
+  update_time     DateTime @default(now()) @db.DateTime(0)
+  deleted         Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_social_client {
+  id            BigInt   @id @default(autoincrement())
+  name          String   @db.VarChar(255)
+  social_type   Int      @db.TinyInt
+  user_type     Int      @db.TinyInt
+  client_id     String   @db.VarChar(255)
+  client_secret String   @db.VarChar(255)
+  agent_id      String?  @db.VarChar(255)
+  public_key    String?  @db.VarChar(2048)
+  status        Int      @db.TinyInt
+  creator       String?  @default("") @db.VarChar(64)
+  create_time   DateTime @default(now()) @db.DateTime(0)
+  updater       String?  @default("") @db.VarChar(64)
+  update_time   DateTime @default(now()) @db.DateTime(0)
+  deleted       Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id     BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_social_user {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  type           Int      @db.TinyInt
+  openid         String   @db.VarChar(32)
+  token          String?  @db.VarChar(256)
+  raw_token_info String   @db.VarChar(1024)
+  nickname       String   @db.VarChar(32)
+  avatar         String?  @db.VarChar(255)
+  raw_user_info  String   @db.VarChar(1024)
+  code           String   @db.VarChar(256)
+  state          String?  @db.VarChar(256)
+  creator        String?  @default("") @db.VarChar(64)
+  create_time    DateTime @default(now()) @db.DateTime(0)
+  updater        String?  @default("") @db.VarChar(64)
+  update_time    DateTime @default(now()) @db.DateTime(0)
+  deleted        Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id      BigInt   @default(0)
+
+  @@index([type, code, state], map: "idx_type_code_state")
+  @@index([type, openid], map: "idx_type_openid")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_social_user_bind {
+  id             BigInt   @id @default(autoincrement()) @db.UnsignedBigInt
+  user_id        BigInt
+  user_type      Int      @db.TinyInt
+  social_type    Int      @db.TinyInt
+  social_user_id BigInt
+  creator        String?  @default("") @db.VarChar(64)
+  create_time    DateTime @default(now()) @db.DateTime(0)
+  updater        String?  @default("") @db.VarChar(64)
+  update_time    DateTime @default(now()) @db.DateTime(0)
+  deleted        Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id      BigInt   @default(0)
+
+  @@index([user_type, social_user_id], map: "idx_user_type_social_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_tenant {
+  id              BigInt   @id @default(autoincrement())
+  name            String   @db.VarChar(30)
+  contact_user_id BigInt?
+  contact_name    String   @db.VarChar(30)
+  contact_mobile  String?  @db.VarChar(500)
+  status          Int      @default(0) @db.TinyInt
+  websites        String?  @default("") @db.VarChar(1024)
+  package_id      BigInt
+  expire_time     DateTime @db.DateTime(0)
+  account_count   Int
+  creator         String   @default("") @db.VarChar(64)
+  create_time     DateTime @default(now()) @db.DateTime(0)
+  updater         String?  @default("") @db.VarChar(64)
+  update_time     DateTime @default(now()) @db.DateTime(0)
+  deleted         Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_tenant_package {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(30)
+  status      Int      @default(0) @db.TinyInt
+  remark      String?  @default("") @db.VarChar(256)
+  menu_ids    String   @db.Text
+  creator     String   @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_user_post {
+  id          BigInt   @id @default(autoincrement())
+  user_id     BigInt   @default(0)
+  post_id     BigInt   @default(0)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_user_role {
+  id          BigInt    @id @default(autoincrement())
+  user_id     BigInt
+  role_id     BigInt
+  creator     String?   @default("") @db.VarChar(64)
+  create_time DateTime? @default(now()) @db.DateTime(0)
+  updater     String?   @default("") @db.VarChar(64)
+  update_time DateTime? @default(now()) @db.DateTime(0)
+  deleted     Boolean?  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt    @default(0)
+
+  @@index([user_id], map: "idx_user_id")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model system_users {
+  id          BigInt    @id @default(autoincrement())
+  username    String    @db.VarChar(30)
+  password    String    @default("") @db.VarChar(100)
+  nickname    String    @db.VarChar(30)
+  remark      String?   @db.VarChar(500)
+  dept_id     BigInt?
+  post_ids    String?   @db.VarChar(255)
+  email       String?   @default("") @db.VarChar(50)
+  mobile      String?   @default("") @db.VarChar(11)
+  sex         Int?      @default(0) @db.TinyInt
+  avatar      String?   @default("") @db.VarChar(512)
+  status      Int       @default(0) @db.TinyInt
+  login_ip    String?   @default("") @db.VarChar(50)
+  login_date  DateTime? @db.DateTime(0)
+  creator     String?   @default("") @db.VarChar(64)
+  create_time DateTime  @default(now()) @db.DateTime(0)
+  updater     String?   @default("") @db.VarChar(64)
+  update_time DateTime  @default(now()) @db.DateTime(0)
+  deleted     Boolean   @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt    @default(0)
+
+  @@index([dept_id], map: "idx_dept_id")
+  @@index([email], map: "idx_email")
+  @@index([mobile], map: "idx_mobile")
+  @@index([username], map: "idx_username")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model yudao_demo01_contact {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @default("") @db.VarChar(100)
+  sex         Boolean
+  birthday    DateTime @db.DateTime(0)
+  description String   @db.VarChar(255)
+  avatar      String?  @db.VarChar(512)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model yudao_demo02_category {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @default("") @db.VarChar(100)
+  parent_id   BigInt
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model yudao_demo03_course {
+  id          BigInt   @id @default(autoincrement())
+  student_id  BigInt
+  name        String   @default("") @db.VarChar(100)
+  score       Int      @db.TinyInt
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model yudao_demo03_grade {
+  id          BigInt   @id @default(autoincrement())
+  student_id  BigInt
+  name        String   @default("") @db.VarChar(100)
+  teacher     String   @db.VarChar(255)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model yudao_demo03_student {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @default("") @db.VarChar(100)
+  sex         Int      @db.TinyInt
+  birthday    DateTime @db.DateTime(0)
+  description String   @db.VarChar(255)
+  creator     String?  @default("") @db.VarChar(64)
+  create_time DateTime @default(now()) @db.DateTime(0)
+  updater     String?  @default("") @db.VarChar(64)
+  update_time DateTime @default(now()) @db.DateTime(0)
+  deleted     Boolean  @default(dbgenerated("b'0'")) @db.Bit(1)
+  tenant_id   BigInt   @default(0)
+}

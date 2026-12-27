@@ -8,6 +8,11 @@
   },
   "scripts": {
     "dev": "pnpm --filter admin-web start",
-    "build": "pnpm --filter admin-web build"
+    "dev:web": "pnpm --filter admin-web start",
+    "dev:api": "pnpm --filter admin-api start:dev",
+    "build": "pnpm --filter admin-web build",
+    "build:web": "pnpm --filter admin-web build",
+    "build:api": "pnpm --filter admin-api build",
+    "build:all": "pnpm --filter admin-web build && pnpm --filter admin-api build"
   }
 }
