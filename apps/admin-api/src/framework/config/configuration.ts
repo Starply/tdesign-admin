@@ -27,6 +27,9 @@ export interface AppConfiguration {
     enable: boolean;
     ignoreUrls: string[];
   };
+  captcha: {
+    enabled: boolean;
+  };
   swagger: {
     enabled: boolean;
   };
@@ -88,6 +91,10 @@ export default function configuration(): AppConfiguration {
     tenant: {
       enable: parseBoolean(process.env.TENANT_ENABLE, true),
       ignoreUrls: parseList(process.env.TENANT_IGNORE_URLS),
+    },
+    captcha: {
+      // 对应 yudao.captcha.enable，本地与 Java 本地环境一致默认关闭滑块验证码
+      enabled: parseBoolean(process.env.CAPTCHA_ENABLE, false),
     },
     swagger: {
       enabled: parseBoolean(process.env.SWAGGER_ENABLE, true),

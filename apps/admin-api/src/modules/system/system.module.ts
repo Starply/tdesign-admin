@@ -1,0 +1,46 @@
+import { Module } from '@nestjs/common';
+
+import { TenantValidator } from '../../framework/tenant/tenant-validator';
+import { AuthController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { LoginLogService } from './logger/login-log.service';
+import { MenuService } from './menu/menu.service';
+import { OAuth2ClientService } from './oauth2/oauth2-client.service';
+import { OAuth2TokenService } from './oauth2/oauth2-token.service';
+import { PermissionGuard } from './permission/permission.guard';
+import { PermissionService } from './permission/permission.service';
+import { RoleService } from './role/role.service';
+import { TenantController } from './tenant/tenant.controller';
+import { TenantService } from './tenant/tenant.service';
+import { UserService } from './user/user.service';
+
+/** System 模块：认证、租户、用户、角色、菜单、权限、日志等后台核心业务 */
+@Module({
+  controllers: [AuthController, TenantController],
+  providers: [
+    TenantService,
+    { provide: TenantValidator, useExisting: TenantService },
+    UserService,
+    RoleService,
+    MenuService,
+    PermissionService,
+    PermissionGuard,
+    LoginLogService,
+    OAuth2ClientService,
+    OAuth2TokenService,
+    AuthService,
+  ],
+  exports: [
+    TenantService,
+    TenantValidator,
+    UserService,
+    RoleService,
+    MenuService,
+    PermissionService,
+    LoginLogService,
+    OAuth2ClientService,
+    OAuth2TokenService,
+    AuthService,
+  ],
+})
+export class SystemModule {}

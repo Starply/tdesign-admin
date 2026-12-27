@@ -15,6 +15,7 @@ export class AppConfigService {
       redis: configService.getOrThrow<AppConfiguration['redis']>('redis'),
       security: configService.getOrThrow<AppConfiguration['security']>('security'),
       tenant: configService.getOrThrow<AppConfiguration['tenant']>('tenant'),
+      captcha: configService.getOrThrow<AppConfiguration['captcha']>('captcha'),
       swagger: configService.getOrThrow<AppConfiguration['swagger']>('swagger'),
     };
   }
@@ -37,6 +38,10 @@ export class AppConfigService {
 
   get tenant(): AppConfiguration['tenant'] {
     return this.config.tenant;
+  }
+
+  get captchaEnabled(): boolean {
+    return this.config.captcha.enabled;
   }
 
   get swaggerEnabled(): boolean {
