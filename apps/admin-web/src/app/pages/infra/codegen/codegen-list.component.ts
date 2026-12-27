@@ -1,19 +1,11 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
@@ -23,16 +15,15 @@ import type {
   SelectMultipleValue,
   SelectSingleValue,
   TableColumn,
-  TablePageChangeEvent,
 } from '@tdesign-ng/components';
 
+import { CrudPage } from '../../../core/crud-page';
 import {
   ApiResult,
   CodegenColumnRow,
   CodegenDbTableRow,
   CodegenPreviewFile,
   CodegenTableRow,
-  PageResult,
 } from '../../../core/models';
 
 interface CodegenDetail {
@@ -93,7 +84,7 @@ const DB_DATASOURCE_ID = 0;
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -205,7 +196,7 @@ const DB_DATASOURCE_ID = 0;
       (visibleChange)="syncVisible.set($event)"
       (confirm)="confirmSync()"
     >
-      确认从数据库重新同步表「{{ pendingRow()?.tableName }}」的字段配置吗？
+      确认从数据库重新同步表「{{ pendingSync()?.tableName }}」的字段配置吗？
     </t-dialog>
 
     <t-dialog
@@ -216,7 +207,7 @@ const DB_DATASOURCE_ID = 0;
       (visibleChange)="deleteVisible.set($event)"
       (confirm)="confirmDelete()"
     >
-      确认删除「{{ pendingRow()?.tableName }}」的代码生成配置吗？不会删除数据库表。
+      确认删除「{{ pendingDelete()?.tableName }}」的代码生成配置吗？不会删除数据库表。
     </t-dialog>
   `,
   styles: [
@@ -253,15 +244,10 @@ const DB_DATASOURCE_ID = 0;
     `,
   ],
 })
-export class InfraCodegenListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class InfraCodegenListComponent extends CrudPage<CodegenTableRow, Record<string, never>> {
+  protected readonly pageUrl = '/admin-api/infra/codegen/table/page';
+  protected readonly entityName = '代码生成配置';
 
-  readonly rows = signal<CodegenTableRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
   readonly queryTableName = signal('');
   readonly queryTableComment = signal('');
 
@@ -279,15 +265,7 @@ export class InfraCodegenListComponent implements OnInit {
   readonly previewCode = signal('');
 
   readonly syncVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly pendingRow = signal<CodegenTableRow | null>(null);
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
+  readonly pendingSync = signal<CodegenTableRow | null>(null);
 
   readonly columns: TableColumn[] = [
     { colKey: 'id', title: '编号', width: 80 },
@@ -318,55 +296,48 @@ export class InfraCodegenListComponent implements OnInit {
 
   readonly previewOptions = signal<{ label: string; value: string }[]>([]);
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): Record<string, never> {
+    return {};
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<CodegenTableRow>>>('/admin-api/infra/codegen/table/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            tableName: this.queryTableName().trim(),
-            tableComment: this.queryTableComment().trim(),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.pagination.set({
-        current: this.pageNo(),
-        pageSize: this.pageSize(),
-        total: this.total(),
-        showJumper: true,
-      });
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载代码生成配置失败');
-    } finally {
-      this.loading.set(false);
-    }
+  toForm(): Record<string, never> {
+    return {};
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  protected override toPayload(): Record<string, unknown> {
+    return {};
   }
 
-  reset(): void {
+  protected override queryParams() {
+    return {
+      tableName: this.queryTableName().trim(),
+      tableComment: this.queryTableComment().trim(),
+    };
+  }
+
+  protected override resetQuery(): void {
     this.queryTableName.set('');
     this.queryTableComment.set('');
-    this.pageNo.set(1);
-    void this.load();
   }
 
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
+  /** 删除接口参数为 tableId，且路径不带 /table 前缀，因此单独实现。 */
+  override async confirmDelete(): Promise<void> {
+    const row = this.pendingDelete();
+    if (!row) return;
+    try {
+      const result = await firstValueFrom(
+        this.http.delete<ApiResult<boolean>>('/admin-api/infra/codegen/delete', {
+          params: { tableId: row.id },
+        }),
+      );
+      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
+      this.message.success('已删除代码生成配置');
+      this.deleteVisible.set(false);
+      this.pendingDelete.set(null);
+      await this.load();
+    } catch (error) {
+      this.message.error(this.errorText(error, '删除代码生成配置失败'));
+    }
   }
 
   sceneLabel(scene?: number): string {
@@ -392,7 +363,7 @@ export class InfraCodegenListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
       this.dbTables.set(result.data ?? []);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '读取数据库表失败');
+      this.message.error(this.errorText(error, '读取数据库表失败'));
     } finally {
       this.dbLoading.set(false);
     }
@@ -411,7 +382,7 @@ export class InfraCodegenListComponent implements OnInit {
       this.importVisible.set(false);
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '导入表结构失败');
+      this.message.error(this.errorText(error, '导入表结构失败'));
     }
   }
 
@@ -426,7 +397,7 @@ export class InfraCodegenListComponent implements OnInit {
       this.detail.set(result.data);
       this.detailVisible.set(true);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载表配置失败');
+      this.message.error(this.errorText(error, '加载表配置失败'));
     }
   }
 
@@ -446,7 +417,7 @@ export class InfraCodegenListComponent implements OnInit {
       this.previewCode.set(first?.code ?? '');
       this.previewVisible.set(true);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '预览生成代码失败');
+      this.message.error(this.errorText(error, '预览生成代码失败'));
     }
   }
 
@@ -458,12 +429,12 @@ export class InfraCodegenListComponent implements OnInit {
   }
 
   askSync(row: CodegenTableRow): void {
-    this.pendingRow.set(row);
+    this.pendingSync.set(row);
     this.syncVisible.set(true);
   }
 
   async confirmSync(): Promise<void> {
-    const row = this.pendingRow();
+    const row = this.pendingSync();
     if (!row) return;
     try {
       const result = await firstValueFrom(
@@ -476,31 +447,7 @@ export class InfraCodegenListComponent implements OnInit {
       this.syncVisible.set(false);
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '同步表结构失败');
-    }
-  }
-
-  askDelete(row: CodegenTableRow): void {
-    this.pendingRow.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingRow();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/codegen/delete', {
-          params: { tableId: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('代码生成配置已删除');
-      this.deleteVisible.set(false);
-      this.pendingRow.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除代码生成配置失败');
+      this.message.error(this.errorText(error, '同步表结构失败'));
     }
   }
 }

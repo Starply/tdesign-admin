@@ -1,23 +1,10 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
-import {
-  TButton,
-  TInput,
-  TMessageService,
-  TTable,
-  TTableCell,
-} from '@tdesign-ng/components';
+import { TButton, TInput, TTable, TTableCell } from '@tdesign-ng/components';
 import type { TableColumn, TableTreeConfig } from '@tdesign-ng/components';
 
+import { ReadOnlyPage } from '../../../core/crud-page';
 import { ApiResult, AreaNode } from '../../../core/models';
 
 /** 按名称过滤，保留命中节点及其整条祖先链。 */
@@ -74,7 +61,7 @@ function countAreaNodes(nodes: AreaNode[]): number {
             style="width: 200px;"
             placeholder="地区名称"
             [ngModel]="keyword()"
-            (ngModelChange)="keyword.set($event)"
+            (ngModelChange)="onKeywordChange($event)"
           />
           <span class="page-subtitle">共 {{ total() }} 个地区</span>
         </div>
@@ -82,7 +69,7 @@ function countAreaNodes(nodes: AreaNode[]): number {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -97,14 +84,13 @@ function countAreaNodes(nodes: AreaNode[]): number {
     </div>
   `,
 })
-export class AreaListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class AreaListComponent extends ReadOnlyPage<AreaNode> {
+  protected readonly pageUrl = '/admin-api/system/area/tree';
+  protected readonly entityName = '地区';
 
   private readonly areaTree = signal<AreaNode[]>([]);
+
   readonly keyword = signal('');
-  readonly loading = signal(false);
-  readonly total = signal(0);
 
   readonly ip = signal('');
   readonly ipLoading = signal(false);
@@ -112,35 +98,32 @@ export class AreaListComponent implements OnInit {
 
   readonly treeConfig: TableTreeConfig = { childrenKey: 'children' };
 
-  readonly rows = computed(() => {
-    const keyword = this.keyword().trim();
-    const tree = this.areaTree();
-    return keyword ? filterAreaTree(tree, keyword) : tree;
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '地区名称', width: 360 },
     { colKey: 'id', title: '地区编号', width: 180 },
   ];
 
-  ngOnInit(): void {
-    void this.load();
-  }
-
-  async load(): Promise<void> {
+  override async load(): Promise<void> {
     this.loading.set(true);
     try {
       const result = await firstValueFrom(
-        this.http.get<ApiResult<AreaNode[]>>('/admin-api/system/area/tree'),
+        this.http.get<ApiResult<AreaNode[]>>(this.pageUrl),
       );
       if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.areaTree.set(result.data ?? []);
-      this.total.set(countAreaNodes(result.data ?? []));
+      const tree = result.data ?? [];
+      this.areaTree.set(tree);
+      this.total.set(countAreaNodes(tree));
+      this.applyFilter();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载地区失败');
+      this.message.error(this.errorText(error, '加载地区失败'));
     } finally {
       this.loading.set(false);
     }
+  }
+
+  onKeywordChange(value: string): void {
+    this.keyword.set(value);
+    this.applyFilter();
   }
 
   async queryIp(): Promise<void> {
@@ -160,9 +143,15 @@ export class AreaListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '查询失败');
       this.ipResult.set(result.data);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '查询归属地失败');
+      this.message.error(this.errorText(error, '查询归属地失败'));
     } finally {
       this.ipLoading.set(false);
     }
+  }
+
+  private applyFilter(): void {
+    const keyword = this.keyword().trim();
+    const tree = this.areaTree();
+    this.rows.set(keyword ? filterAreaTree(tree, keyword) : tree);
   }
 }

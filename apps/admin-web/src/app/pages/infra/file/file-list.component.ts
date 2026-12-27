@@ -2,27 +2,24 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  inject,
-  OnInit,
   signal,
   viewChild,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type { TableColumn, TablePageChangeEvent } from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, FileRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, FileRow } from '../../../core/models';
 
 @Component({
   selector: 'app-infra-file-list',
@@ -68,7 +65,7 @@ import { ApiResult, FileRow, PageResult } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -121,29 +118,14 @@ import { ApiResult, FileRow, PageResult } from '../../../core/models';
     `,
   ],
 })
-export class InfraFileListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class InfraFileListComponent extends CrudPage<FileRow, Record<string, never>> {
   private readonly fileInput = viewChild.required<ElementRef<HTMLInputElement>>('fileInput');
 
-  readonly rows = signal<FileRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+  protected readonly pageUrl = '/admin-api/infra/file/page';
+  protected readonly entityName = '文件';
+
   readonly uploading = signal(false);
-
   readonly queryPath = signal('');
-
-  readonly deleteVisible = signal(false);
-  readonly pendingDelete = signal<FileRow | null>(null);
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'id', title: '文件编号', width: 210, ellipsis: true },
@@ -156,42 +138,26 @@ export class InfraFileListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 90, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): Record<string, never> {
+    return {};
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<FileRow>>>('/admin-api/infra/file/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            path: this.queryPath().trim(),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载文件列表失败');
-    } finally {
-      this.loading.set(false);
-    }
+  toForm(): Record<string, never> {
+    return {};
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  protected override toPayload(): Record<string, unknown> {
+    return {};
   }
 
-  reset(): void {
+  protected override queryParams() {
+    return {
+      path: this.queryPath().trim(),
+    };
+  }
+
+  protected override resetQuery(): void {
     this.queryPath.set('');
-    this.pageNo.set(1);
-    void this.load();
   }
 
   pickFile(): void {
@@ -213,7 +179,7 @@ export class InfraFileListComponent implements OnInit {
       this.message.success(`上传成功：${result.data}`);
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '上传文件失败');
+      this.message.error(this.errorText(error, '上传文件失败'));
     } finally {
       this.uploading.set(false);
       input.value = '';
@@ -225,44 +191,5 @@ export class InfraFileListComponent implements OnInit {
     if (size < 1024) return `${size} B`;
     if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
     return `${(size / 1024 / 1024).toFixed(2)} MB`;
-  }
-
-  askDelete(row: FileRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/file/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('文件已删除');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除文件失败');
-    }
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -16,7 +9,6 @@ import {
   TFormItem,
   TInput,
   TInputNumber,
-  TMessageService,
   TSelect,
   TSwitch,
   TTable,
@@ -28,12 +20,11 @@ import type {
   InputNumberValue,
   SelectMultipleValue,
   SelectSingleValue,
-  SwitchValue,
   TableColumn,
-  TablePageChangeEvent,
 } from '@tdesign-ng/components';
 
-import { ApiResult, FileConfigRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, FileConfigRow } from '../../../core/models';
 
 interface FileConfigForm {
   name: string;
@@ -86,6 +77,10 @@ const EMPTY_FORM: FileConfigForm = {
   enablePublicAccess: false,
 };
 
+function textOf(value: unknown): string {
+  return value == null ? '' : String(value);
+}
+
 @Component({
   selector: 'app-infra-file-config-list',
   imports: [
@@ -132,7 +127,7 @@ const EMPTY_FORM: FileConfigForm = {
             clearable
             [options]="storageOptions"
             [value]="queryStorage()"
-            (valueChange)="onQueryStorageChange($event)"
+            (valueChange)="queryStorage.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -143,7 +138,7 @@ const EMPTY_FORM: FileConfigForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -197,7 +192,7 @@ const EMPTY_FORM: FileConfigForm = {
           <t-select
             [options]="storageOptions"
             [value]="form().storage"
-            (valueChange)="onFormStorageChange($event)"
+            (valueChange)="patchForm('storage', asNumber($event) ?? 10)"
           />
         </t-form-item>
 
@@ -308,13 +303,13 @@ const EMPTY_FORM: FileConfigForm = {
           <t-form-item label="Path Style" name="enablePathStyleAccess">
             <t-switch
               [value]="form().enablePathStyleAccess"
-              (valueChange)="onPathStyleChange($event)"
+              (valueChange)="patchForm('enablePathStyleAccess', $event === true)"
             />
           </t-form-item>
           <t-form-item label="公共读" name="enablePublicAccess">
             <t-switch
               [value]="form().enablePublicAccess"
-              (valueChange)="onPublicAccessChange($event)"
+              (valueChange)="patchForm('enablePublicAccess', $event === true)"
             />
           </t-form-item>
         }
@@ -345,7 +340,7 @@ const EMPTY_FORM: FileConfigForm = {
       (visibleChange)="masterVisible.set($event)"
       (confirm)="confirmMaster()"
     >
-      确认将「{{ pendingRow()?.name }}」设为默认文件存储器吗？后续上传都会使用该配置。
+      确认将「{{ pendingMaster()?.name }}」设为默认文件存储器吗？后续上传都会使用该配置。
     </t-dialog>
 
     <t-dialog
@@ -356,43 +351,25 @@ const EMPTY_FORM: FileConfigForm = {
       (visibleChange)="deleteVisible.set($event)"
       (confirm)="confirmDelete()"
     >
-      确认删除文件配置「{{ pendingRow()?.name }}」吗？
+      确认删除文件配置「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
   `,
 })
-export class InfraFileConfigListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<FileConfigRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class InfraFileConfigListComponent extends CrudPage<FileConfigRow, FileConfigForm> {
+  protected readonly pageUrl = '/admin-api/infra/file-config/page';
+  protected readonly entityName = '文件配置';
 
   readonly queryName = signal('');
   readonly queryStorage = signal<number | null>(null);
 
-  readonly dialogVisible = signal(false);
   readonly masterVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingRow = signal<FileConfigRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<FileConfigForm>({ ...EMPTY_FORM });
+  readonly pendingMaster = signal<FileConfigRow | null>(null);
 
   readonly storageOptions = STORAGE_OPTIONS;
   readonly ftpModeOptions = [
     { label: '被动模式', value: 'Passive' },
     { label: '主动模式', value: 'Active' },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '配置名称', width: 240, ellipsis: true },
@@ -403,58 +380,90 @@ export class InfraFileConfigListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 260, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): FileConfigForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<FileConfigRow>>>('/admin-api/infra/file-config/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            name: this.queryName().trim(),
-            ...(this.queryStorage() == null ? {} : { storage: this.queryStorage()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载文件配置失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      storage: this.queryStorage(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.queryStorage.set(null);
-    this.pageNo.set(1);
-    void this.load();
+  }
+
+  /** 列表行已携带 config 字段，无需再请求详情接口。 */
+  protected override async fetchDetail(row: FileConfigRow): Promise<FileConfigRow> {
+    return row;
+  }
+
+  toForm(row: FileConfigRow): FileConfigForm {
+    const config = (row.config ?? {}) as Record<string, unknown>;
+    return {
+      ...EMPTY_FORM,
+      name: row.name ?? '',
+      storage: row.storage ?? 10,
+      remark: row.remark ?? '',
+      domain: textOf(config['domain']),
+      basePath: textOf(config['basePath']),
+      host: textOf(config['host']),
+      port: Number(config['port'] ?? 21),
+      username: textOf(config['username']),
+      password: textOf(config['password']),
+      mode: textOf(config['mode']) || 'Passive',
+      shareName: textOf(config['shareName']),
+      endpoint: textOf(config['endpoint']),
+      bucket: textOf(config['bucket']),
+      accessKey: textOf(config['accessKey']),
+      accessSecret: textOf(config['accessSecret']),
+      region: textOf(config['region']),
+      enablePathStyleAccess: config['enablePathStyleAccess'] !== false,
+      enablePublicAccess: config['enablePublicAccess'] === true,
+    };
+  }
+
+  protected override toPayload(form: FileConfigForm): Record<string, unknown> {
+    const config: Record<string, unknown> = { domain: form.domain.trim() };
+    if (form.storage !== 1) config['basePath'] = form.basePath.trim();
+    if (form.storage === 11 || form.storage === 12 || form.storage === 13) {
+      config['host'] = form.host.trim();
+      config['port'] = form.port;
+      config['username'] = form.username.trim();
+      config['password'] = form.password;
+    }
+    if (form.storage === 11) config['mode'] = form.mode;
+    if (form.storage === 13) config['shareName'] = form.shareName.trim();
+    if (form.storage === 20) {
+      config['endpoint'] = form.endpoint.trim();
+      config['bucket'] = form.bucket.trim();
+      config['accessKey'] = form.accessKey.trim();
+      config['accessSecret'] = form.accessSecret;
+      if (form.region.trim()) config['region'] = form.region.trim();
+      config['enablePathStyleAccess'] = form.enablePathStyleAccess;
+      config['enablePublicAccess'] = form.enablePublicAccess;
+    }
+
+    return {
+      name: form.name.trim(),
+      storage: form.storage,
+      remark: form.remark.trim(),
+      config,
+    };
+  }
+
+  protected override validateForm(form: FileConfigForm): string | null {
+    if (!form.name.trim()) return '配置名称不能为空';
+    if (!form.domain.trim()) return '访问域名不能为空';
+    if (form.storage !== 1 && !form.basePath.trim()) return '基础路径不能为空';
+    return null;
   }
 
   storageLabel(storage: number): string {
     return STORAGE_OPTIONS.find((item) => item.value === storage)?.label ?? String(storage ?? '-');
-  }
-
-  onQueryStorageChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStorage.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onFormStorageChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('storage', single == null || single === '' ? 10 : Number(single));
   }
 
   onModeChange(value: SelectSingleValue | SelectMultipleValue): void {
@@ -462,115 +471,9 @@ export class InfraFileConfigListComponent implements OnInit {
     this.patchForm('mode', single == null ? 'Passive' : String(single));
   }
 
-  onPathStyleChange(value: SwitchValue): void {
-    this.patchForm('enablePathStyleAccess', value === true);
-  }
-
-  onPublicAccessChange(value: SwitchValue): void {
-    this.patchForm('enablePublicAccess', value === true);
-  }
-
-  patchForm<K extends keyof FileConfigForm>(key: K, value: FileConfigForm[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
-  }
-
   patchNumber(key: 'port', value: InputNumberValue): void {
     const parsed = Number(value);
     this.patchForm(key, Number.isFinite(parsed) ? parsed : 0);
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  edit(row: FileConfigRow): void {
-    const config = (row.config ?? {}) as Record<string, unknown>;
-    this.editingId.set(row.id);
-    this.form.set({
-      ...EMPTY_FORM,
-      name: row.name ?? '',
-      storage: row.storage ?? 10,
-      remark: row.remark ?? '',
-      domain: this.text(config['domain']),
-      basePath: this.text(config['basePath']),
-      host: this.text(config['host']),
-      port: Number(config['port'] ?? 21),
-      username: this.text(config['username']),
-      password: this.text(config['password']),
-      mode: this.text(config['mode']) || 'Passive',
-      shareName: this.text(config['shareName']),
-      endpoint: this.text(config['endpoint']),
-      bucket: this.text(config['bucket']),
-      accessKey: this.text(config['accessKey']),
-      accessSecret: this.text(config['accessSecret']),
-      region: this.text(config['region']),
-      enablePathStyleAccess: config['enablePathStyleAccess'] !== false,
-      enablePublicAccess: config['enablePublicAccess'] === true,
-    });
-    this.dialogVisible.set(true);
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('配置名称不能为空');
-      return;
-    }
-    if (!form.domain.trim()) {
-      this.message.warning('访问域名不能为空');
-      return;
-    }
-    if (form.storage !== 1 && !form.basePath.trim()) {
-      this.message.warning('基础路径不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const config: Record<string, unknown> = { domain: form.domain.trim() };
-      if (form.storage !== 1) config['basePath'] = form.basePath.trim();
-      if (form.storage === 11 || form.storage === 12 || form.storage === 13) {
-        config['host'] = form.host.trim();
-        config['port'] = form.port;
-        config['username'] = form.username.trim();
-        config['password'] = form.password;
-      }
-      if (form.storage === 11) config['mode'] = form.mode;
-      if (form.storage === 13) config['shareName'] = form.shareName.trim();
-      if (form.storage === 20) {
-        config['endpoint'] = form.endpoint.trim();
-        config['bucket'] = form.bucket.trim();
-        config['accessKey'] = form.accessKey.trim();
-        config['accessSecret'] = form.accessSecret;
-        if (form.region.trim()) config['region'] = form.region.trim();
-        config['enablePathStyleAccess'] = form.enablePathStyleAccess;
-        config['enablePublicAccess'] = form.enablePublicAccess;
-      }
-
-      const payload = {
-        name: form.name.trim(),
-        storage: form.storage,
-        remark: form.remark.trim(),
-        config,
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>('/admin-api/infra/file-config/update', payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>('/admin-api/infra/file-config/create', payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '文件配置已更新' : '文件配置已创建');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存文件配置失败');
-    } finally {
-      this.saving.set(false);
-    }
   }
 
   async test(row: FileConfigRow): Promise<void> {
@@ -583,17 +486,17 @@ export class InfraFileConfigListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '测试失败');
       this.message.success(`测试通过：${result.data}`);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '测试文件配置失败');
+      this.message.error(this.errorText(error, '测试文件配置失败'));
     }
   }
 
   askMaster(row: FileConfigRow): void {
-    this.pendingRow.set(row);
+    this.pendingMaster.set(row);
     this.masterVisible.set(true);
   }
 
   async confirmMaster(): Promise<void> {
-    const row = this.pendingRow();
+    const row = this.pendingMaster();
     if (!row) return;
     try {
       const result = await firstValueFrom(
@@ -606,50 +509,7 @@ export class InfraFileConfigListComponent implements OnInit {
       this.masterVisible.set(false);
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '设置主配置失败');
+      this.message.error(this.errorText(error, '设置主配置失败'));
     }
-  }
-
-  askDelete(row: FileConfigRow): void {
-    this.pendingRow.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingRow();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/file-config/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('文件配置已删除');
-      this.deleteVisible.set(false);
-      this.pendingRow.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除文件配置失败');
-    }
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  private text(value: unknown): string {
-    return value == null ? '' : String(value);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }
