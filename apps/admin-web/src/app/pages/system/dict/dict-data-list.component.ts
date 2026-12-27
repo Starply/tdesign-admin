@@ -3,11 +3,9 @@ import {
   Component,
   DestroyRef,
   inject,
-  OnInit,
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,7 +16,6 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
@@ -29,10 +26,10 @@ import type {
   SelectMultipleValue,
   SelectSingleValue,
   TableColumn,
-  TablePageChangeEvent,
 } from '@tdesign-ng/components';
 
-import { ApiResult, DictDataRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, DictDataRow } from '../../../core/models';
 
 interface DictDataForm {
   label: string;
@@ -110,7 +107,7 @@ const EMPTY_FORM: DictDataForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -121,7 +118,7 @@ const EMPTY_FORM: DictDataForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -211,7 +208,7 @@ const EMPTY_FORM: DictDataForm = {
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -237,29 +234,18 @@ const EMPTY_FORM: DictDataForm = {
     </t-dialog>
   `,
 })
-export class DictDataListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class DictDataListComponent extends CrudPage<DictDataRow, DictDataForm> {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
 
+  protected readonly pageUrl = '/admin-api/system/dict-data/page';
+  protected readonly entityName = '字典数据';
+
   readonly dictType = signal(this.route.snapshot.queryParamMap.get('dictType') ?? '');
-  readonly rows = signal<DictDataRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
 
   readonly queryLabel = signal('');
   readonly queryStatus = signal<number | null>(null);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<DictDataRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<DictDataForm>({ ...EMPTY_FORM });
 
   readonly statusOptions = [
     { label: '正常', value: 0 },
@@ -274,13 +260,6 @@ export class DictDataListComponent implements OnInit {
     { label: '危险', value: 'danger' },
   ];
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'label', title: '字典标签', width: 160 },
     { colKey: 'value', title: '字典键值', width: 140 },
@@ -293,151 +272,77 @@ export class DictDataListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 200, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
+  override ngOnInit(): void {
+    super.ngOnInit();
     this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
       const next = params.get('dictType') ?? '';
       if (next === this.dictType()) return;
       this.dictType.set(next);
       this.pageNo.set(1);
-      if (next) void this.load();
+      void this.load();
     });
-    if (this.dictType()) void this.load();
   }
 
-  async load(): Promise<void> {
+  override async load(): Promise<void> {
     if (!this.dictType()) {
       this.rows.set([]);
       this.total.set(0);
+      this.pagination.update((pagination) => ({ ...pagination, total: 0 }));
       return;
     }
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<DictDataRow>>>('/admin-api/system/dict-data/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            dictType: this.dictType(),
-            label: this.queryLabel().trim(),
-            ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载字典数据失败');
-    } finally {
-      this.loading.set(false);
-    }
+    await super.load();
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  override emptyForm(): DictDataForm {
+    return { ...EMPTY_FORM };
   }
 
-  reset(): void {
+  protected override queryParams() {
+    return {
+      dictType: this.dictType(),
+      label: this.queryLabel().trim(),
+      status: this.queryStatus(),
+    };
+  }
+
+  toForm(data: DictDataRow): DictDataForm {
+    return {
+      label: data.label,
+      value: data.value,
+      sort: data.sort ?? 0,
+      status: data.status,
+      colorType: data.colorType || 'default',
+      cssClass: data.cssClass ?? '',
+      remark: data.remark ?? '',
+    };
+  }
+
+  protected override toPayload(form: DictDataForm): Record<string, unknown> {
+    return {
+      dictType: this.dictType(),
+      label: form.label.trim(),
+      value: form.value.trim(),
+      sort: Number(form.sort) || 0,
+      status: form.status,
+      colorType: form.colorType || undefined,
+      cssClass: form.cssClass.trim() || undefined,
+      remark: form.remark.trim() || undefined,
+    };
+  }
+
+  protected override validateForm(form: DictDataForm): string | null {
+    if (!this.dictType()) return '请先指定字典类型';
+    if (!form.label.trim() || !form.value.trim()) return '字典标签和键值不能为空';
+    return null;
+  }
+
+  protected override resetQuery(): void {
     this.queryLabel.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onDictTypeChange(value: string): void {
-    this.dictType.set(value.trim());
-  }
-
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
   }
 
   back(): void {
     void this.router.navigate(['/system/dict']);
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: DictDataRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<DictDataRow>>('/admin-api/system/dict-data/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取字典数据失败');
-      const data = result.data;
-      this.editingId.set(data.id);
-      this.form.set({
-        label: data.label,
-        value: data.value,
-        sort: data.sort ?? 0,
-        status: data.status,
-        colorType: data.colorType || 'default',
-        cssClass: data.cssClass ?? '',
-        remark: data.remark ?? '',
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取字典数据失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!this.dictType()) {
-      this.message.warning('请先指定字典类型');
-      return;
-    }
-    if (!form.label.trim() || !form.value.trim()) {
-      this.message.warning('字典标签和键值不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        dictType: this.dictType(),
-        label: form.label.trim(),
-        value: form.value.trim(),
-        sort: Number(form.sort) || 0,
-        status: form.status,
-        colorType: form.colorType || undefined,
-        cssClass: form.cssClass.trim() || undefined,
-        remark: form.remark.trim() || undefined,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/dict-data/update'
-            : '/admin-api/system/dict-data/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新字典数据' : '已新增字典数据');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
   }
 
   async toggleStatus(row: DictDataRow): Promise<void> {
@@ -460,33 +365,12 @@ export class DictDataListComponent implements OnInit {
       this.message.success(nextStatus === 0 ? '已启用' : '已停用');
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '操作失败');
+      this.message.error(this.errorText(error, '操作失败'));
     }
   }
 
-  askDelete(row: DictDataRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/dict-data/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除字典数据');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) this.pageNo.update((n) => n - 1);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
+  onDictTypeChange(value: string): void {
+    this.dictType.set(value.trim());
   }
 
   onColorTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
@@ -494,17 +378,8 @@ export class DictDataListComponent implements OnInit {
     this.patchForm('colorType', single == null ? 'default' : String(single));
   }
 
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
-  }
-
-  onSortChange(value: string): void {
+  onSortChange(value: string | number): void {
     this.patchForm('sort', Number(value) || 0);
-  }
-
-  patchForm<K extends keyof DictDataForm>(key: K, value: DictDataForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
   }
 
   colorTheme(colorType?: string): 'default' | 'primary' | 'success' | 'warning' | 'danger' {
@@ -528,14 +403,5 @@ export class DictDataListComponent implements OnInit {
     return (
       this.colorOptions.find((item) => item.value === (colorType || 'default'))?.label ?? '默认'
     );
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

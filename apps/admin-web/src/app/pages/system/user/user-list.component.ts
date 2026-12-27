@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -15,7 +8,6 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
@@ -26,15 +18,10 @@ import type {
   SelectMultipleValue,
   SelectSingleValue,
   TableColumn,
-  TablePageChangeEvent,
 } from '@tdesign-ng/components';
 
-import {
-  ApiResult,
-  OptionRow,
-  PageResult,
-  UserRow,
-} from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, OptionRow, UserRow } from '../../../core/models';
 import { buildTree } from '../../../core/tree.util';
 
 interface DeptNode {
@@ -122,7 +109,7 @@ const EMPTY_FORM: UserForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -133,9 +120,9 @@ const EMPTY_FORM: UserForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
-          [data]="users()"
+          [data]="rows()"
           [columns]="columns"
           [loading]="loading()"
           [pagination]="pagination()"
@@ -207,7 +194,7 @@ const EMPTY_FORM: UserForm = {
             placeholder="请选择部门"
             [options]="deptOptions()"
             [value]="form().deptId"
-            (valueChange)="onDeptChange($event)"
+            (valueChange)="patchForm('deptId', asNumber($event))"
           />
         </t-form-item>
         <t-form-item label="岗位" name="postIds">
@@ -239,7 +226,7 @@ const EMPTY_FORM: UserForm = {
           <t-select
             [options]="sexOptions"
             [value]="form().sex"
-            (valueChange)="onSexChange($event)"
+            (valueChange)="patchForm('sex', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -265,15 +252,9 @@ const EMPTY_FORM: UserForm = {
     </t-dialog>
   `,
 })
-export class UserListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly users = signal<UserRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class UserListComponent extends CrudPage<UserRow, UserForm> {
+  protected readonly pageUrl = '/admin-api/system/user/page';
+  protected readonly entityName = '用户';
 
   readonly queryUsername = signal('');
   readonly queryMobile = signal('');
@@ -281,13 +262,6 @@ export class UserListComponent implements OnInit {
 
   readonly deptOptions = signal<OptionRow[]>([]);
   readonly postOptions = signal<OptionRow[]>([]);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<UserRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<UserForm>({ ...EMPTY_FORM });
 
   readonly statusOptions = [
     { label: '正常', value: 0 },
@@ -298,13 +272,6 @@ export class UserListComponent implements OnInit {
     { label: '男', value: 1 },
     { label: '女', value: 2 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'username', title: '用户名', width: 130 },
@@ -317,136 +284,71 @@ export class UserListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 200, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): UserForm {
+    return { ...EMPTY_FORM, postIds: [] };
+  }
+
+  protected override initExtra(): void {
     void this.loadOptions();
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<UserRow>>>('/admin-api/system/user/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            username: this.queryUsername().trim(),
-            mobile: this.queryMobile().trim(),
-            ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.users.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载用户失败');
-    } finally {
-      this.loading.set(false);
+  protected override queryParams() {
+    return {
+      username: this.queryUsername().trim(),
+      mobile: this.queryMobile().trim(),
+      status: this.queryStatus(),
+    };
+  }
+
+  toForm(user: UserRow): UserForm {
+    return {
+      username: user.username,
+      nickname: user.nickname,
+      password: '',
+      deptId: user.deptId ?? null,
+      postIds: user.postIds ?? [],
+      mobile: user.mobile ?? '',
+      email: user.email ?? '',
+      sex: user.sex ?? 0,
+      remark: user.remark ?? '',
+    };
+  }
+
+  protected override toPayload(form: UserForm): Record<string, unknown> {
+    return {
+      username: form.username.trim(),
+      nickname: form.nickname.trim(),
+      deptId: form.deptId ?? undefined,
+      postIds: form.postIds,
+      mobile: form.mobile.trim() || undefined,
+      email: form.email.trim() || undefined,
+      sex: form.sex,
+      remark: form.remark.trim() || undefined,
+      ...(this.editingId() ? {} : { password: form.password }),
+    };
+  }
+
+  protected override validateForm(form: UserForm): string | null {
+    if (!form.username.trim() || !form.nickname.trim()) return '用户账号和昵称不能为空';
+    if (!this.editingId() && (!form.password || form.password.length < 4)) {
+      return '初始密码长度需为 4-16 位';
     }
+    return null;
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryUsername.set('');
     this.queryMobile.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
+  override openCreate(): void {
+    void this.ensureOptions().then(() => super.openCreate());
   }
 
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: UserRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<UserRow>>('/admin-api/system/user/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取用户失败');
-      const user = result.data;
-      this.editingId.set(user.id);
-      this.form.set({
-        username: user.username,
-        nickname: user.nickname,
-        password: '',
-        deptId: user.deptId ?? null,
-        postIds: user.postIds ?? [],
-        mobile: user.mobile ?? '',
-        email: user.email ?? '',
-        sex: user.sex ?? 0,
-        remark: user.remark ?? '',
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取用户失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.username.trim() || !form.nickname.trim()) {
-      this.message.warning('用户账号和昵称不能为空');
-      return;
-    }
-    if (!this.editingId() && (!form.password || form.password.length < 4)) {
-      this.message.warning('初始密码长度需为 4-16 位');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        username: form.username.trim(),
-        nickname: form.nickname.trim(),
-        deptId: form.deptId ?? undefined,
-        postIds: form.postIds,
-        mobile: form.mobile.trim() || undefined,
-        email: form.email.trim() || undefined,
-        sex: form.sex,
-        remark: form.remark.trim() || undefined,
-        ...(this.editingId() ? {} : { password: form.password }),
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/user/update'
-            : '/admin-api/system/user/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新用户' : '已新增用户');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
+  override async edit(row: UserRow): Promise<void> {
+    await this.ensureOptions();
+    await super.edit(row);
   }
 
   async toggleStatus(row: UserRow): Promise<void> {
@@ -462,51 +364,12 @@ export class UserListComponent implements OnInit {
       this.message.success(nextStatus === 0 ? '已启用' : '已停用');
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '操作失败');
+      this.message.error(this.errorText(error, '操作失败'));
     }
-  }
-
-  askDelete(row: UserRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/user/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除用户');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.users().length === 1 && this.pageNo() > 1) this.pageNo.update((n) => n - 1);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  onDeptChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('deptId', single == null || single === '' ? null : Number(single));
   }
 
   onPostIdsChange(value: SelectSingleValue | SelectMultipleValue): void {
     this.patchForm('postIds', Array.isArray(value) ? value.map(Number) : []);
-  }
-
-  onSexChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('sex', single == null || single === '' ? 0 : Number(single));
-  }
-
-  patchForm<K extends keyof UserForm>(key: K, value: UserForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
   }
 
   sexText(sex?: number): string {
@@ -515,9 +378,7 @@ export class UserListComponent implements OnInit {
 
   private async loadOptions(): Promise<void> {
     const [deptResult, postResult] = await Promise.allSettled([
-      firstValueFrom(
-        this.http.get<ApiResult<DeptNode[]>>('/admin-api/system/dept/list'),
-      ),
+      firstValueFrom(this.http.get<ApiResult<DeptNode[]>>('/admin-api/system/dept/list')),
       firstValueFrom(
         this.http.get<ApiResult<PostRow[]>>('/admin-api/system/post/simple-list'),
       ),
@@ -535,19 +396,15 @@ export class UserListComponent implements OnInit {
     }
   }
 
+  private async ensureOptions(): Promise<void> {
+    if (this.deptOptions().length && this.postOptions().length) return;
+    await this.loadOptions();
+  }
+
   private flattenDepts(nodes: DeptNode[], depth = 0): OptionRow[] {
     return nodes.flatMap((node) => [
       { label: `${'— '.repeat(depth)}${node.name}`, value: node.id },
       ...(node.children ? this.flattenDepts(node.children, depth + 1) : []),
     ]);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }
