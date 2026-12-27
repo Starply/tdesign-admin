@@ -114,6 +114,31 @@ t-table table {
 }
 
 /*
+ * 表单布局约定：
+ * 1. tdesign 的 t-input 默认 width: fit-content，宽度随占位符变化，表单中统一撑满内容区；
+ * 2. 弹窗表单项 ≤ 6 个用单列，> 6 个给 t-form 加 class="form-grid" 切换为双列。
+ */
+t-form t-input,
+t-form t-select,
+t-form t-textarea,
+t-form t-input-number {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+
+t-form.form-grid .t-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  align-items: start;
+}
+
+t-form.form-grid .t-form__item {
+  margin-bottom: 16px;
+}
+
+/*
  * 统一细滚动条：tdesign-ng 未提供独立 Scrollbar 组件，
  * 这里沿用其 dialog 内部滚动条规范（6px 圆角 + 滚动条 token），亮/暗色自动适配。
  * 标准 scrollbar-* 属性仅在 Firefox 生效，避免覆盖 Chrome 的 ::-webkit-scrollbar 样式。

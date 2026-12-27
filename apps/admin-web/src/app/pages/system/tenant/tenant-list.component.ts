@@ -163,7 +163,7 @@ const EMPTY_FORM: TenantForm = {
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="100">
+      <t-form class="form-grid" [labelWidth]="100">
         <t-form-item label="租户名" name="name">
           <t-input
             name="name"

@@ -172,11 +172,11 @@ function collectDescendants(nodes: DeptRow[], targetId: number, result: Set<numb
       [header]="editingId() ? '编辑部门' : '新增部门'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="640"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="90">
+      <t-form class="form-grid" [labelWidth]="90">
         <t-form-item label="上级部门" name="parentId">
           <t-select
             placeholder="请选择上级部门"

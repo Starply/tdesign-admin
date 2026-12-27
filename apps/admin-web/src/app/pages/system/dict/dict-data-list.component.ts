@@ -160,11 +160,11 @@ const EMPTY_FORM: DictDataForm = {
       [header]="editingId() ? '编辑字典数据' : '新增字典数据'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="640"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="96">
+      <t-form class="form-grid" [labelWidth]="96">
         <t-form-item label="字典类型" name="dictType">
           <t-input [ngModel]="dictType()" disabled />
         </t-form-item>

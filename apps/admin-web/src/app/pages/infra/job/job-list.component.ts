@@ -154,7 +154,7 @@ const EMPTY_FORM: JobForm = {
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="110">
+      <t-form class="form-grid" [labelWidth]="110">
         <t-form-item label="任务名称" name="name">
           <t-input
             name="name"

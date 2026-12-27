@@ -115,11 +115,11 @@ const EMPTY_FORM: MailAccountForm = {
       [header]="editingId() ? '编辑邮箱账号' : '新增邮箱账号'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="640"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="90">
+      <t-form class="form-grid" [labelWidth]="90">
         <t-form-item label="邮箱" name="mail">
           <t-input
             name="mail"

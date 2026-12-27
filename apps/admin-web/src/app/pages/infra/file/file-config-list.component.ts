@@ -184,7 +184,7 @@ const EMPTY_FORM: FileConfigForm = {
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="120">
+      <t-form class="form-grid" [labelWidth]="120">
         <t-form-item label="配置名称" name="name">
           <t-input
             name="name"

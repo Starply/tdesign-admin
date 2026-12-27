@@ -155,11 +155,11 @@ const EMPTY_FORM: MailTemplateForm = {
       [header]="editingId() ? '编辑邮件模版' : '新增邮件模版'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="680"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="100">
+      <t-form class="form-grid" [labelWidth]="100">
         <t-form-item label="邮箱账号" name="accountId">
           <t-select
             placeholder="请选择发送账号"

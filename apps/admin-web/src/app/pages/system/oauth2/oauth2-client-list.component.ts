@@ -159,7 +159,7 @@ const EMPTY_FORM: OAuth2ClientForm = {
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="130">
+      <t-form class="form-grid" [labelWidth]="130">
         <t-form-item label="应用名" name="name">
           <t-input
             name="name"

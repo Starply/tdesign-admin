@@ -166,11 +166,11 @@ const EMPTY_FORM: ConfigForm = {
       [header]="editingId() ? '编辑参数' : '新增参数'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="680"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="100">
+      <t-form class="form-grid" [labelWidth]="100">
         <t-form-item label="参数分类" name="category">
           <t-input
             name="category"

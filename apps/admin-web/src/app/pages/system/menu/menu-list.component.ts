@@ -181,11 +181,11 @@ function collectDescendants(nodes: MenuRow[], targetId: number, result: Set<numb
       [header]="editingId() ? '编辑菜单' : '新增菜单'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="680"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="96">
+      <t-form class="form-grid" [labelWidth]="96">
         <t-form-item label="上级菜单" name="parentId">
           <t-select
             placeholder="请选择上级菜单"

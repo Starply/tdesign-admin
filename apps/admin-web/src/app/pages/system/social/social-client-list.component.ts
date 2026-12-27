@@ -156,11 +156,11 @@ const EMPTY_FORM: SocialClientForm = {
       [header]="editingId() ? '编辑三方应用' : '新增三方应用'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="640"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="100">
+      <t-form class="form-grid" [labelWidth]="100">
         <t-form-item label="应用名" name="name">
           <t-input
             name="name"

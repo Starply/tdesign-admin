@@ -173,7 +173,7 @@ const EMPTY_FORM: UserForm = {
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="90">
+      <t-form class="form-grid" [labelWidth]="90">
         <t-form-item label="用户账号" name="username">
           <t-input
             name="username"

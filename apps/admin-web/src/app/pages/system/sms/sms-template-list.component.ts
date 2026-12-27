@@ -152,11 +152,11 @@ const EMPTY_FORM: SmsTemplateForm = {
       [header]="editingId() ? '编辑短信模板' : '新增短信模板'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
-      [width]="680"
+      [width]="760"
       (visibleChange)="dialogVisible.set($event)"
       (confirm)="save()"
     >
-      <t-form [labelWidth]="110">
+      <t-form class="form-grid" [labelWidth]="110">
         <t-form-item label="短信渠道" name="channelId">
           <t-select
             placeholder="请选择短信渠道"
