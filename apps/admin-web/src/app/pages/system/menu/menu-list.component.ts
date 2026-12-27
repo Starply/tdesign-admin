@@ -1,12 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -15,21 +7,15 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TSwitch,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  SwitchValue,
-  TableColumn,
-  TableTreeConfig,
-} from '@tdesign-ng/components';
+import type { TableColumn, TableTreeConfig } from '@tdesign-ng/components';
 
+import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, MenuRow, OptionRow } from '../../../core/models';
 import { buildTree } from '../../../core/tree.util';
 
@@ -132,20 +118,20 @@ function collectDescendants(nodes: MenuRow[], targetId: number, result: Set<numb
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
           <span class="spacer"></span>
-          <span class="page-subtitle">共 {{ menuCount() }} 条</span>
+          <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
       </div>
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
-          [data]="menus()"
+          [data]="rows()"
           [columns]="columns"
           [loading]="loading()"
           [tree]="treeConfig"
@@ -191,14 +177,14 @@ function collectDescendants(nodes: MenuRow[], targetId: number, result: Set<numb
             placeholder="请选择上级菜单"
             [options]="parentOptions()"
             [value]="form().parentId"
-            (valueChange)="onParentChange($event)"
+            (valueChange)="patchForm('parentId', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="菜单类型" name="type">
           <t-select
             [options]="typeOptions"
             [value]="form().type"
-            (valueChange)="onTypeChange($event)"
+            (valueChange)="patchForm('type', asNumber($event) ?? 2)"
           />
         </t-form-item>
         <t-form-item label="菜单名称" name="name">
@@ -267,7 +253,7 @@ function collectDescendants(nodes: MenuRow[], targetId: number, result: Set<numb
           <t-form-item label="显示状态" name="visible">
             <t-switch
               [value]="form().visible"
-              (valueChange)="onVisibleChange($event)"
+              (valueChange)="patchForm('visible', $event === true)"
             />
           </t-form-item>
         }
@@ -275,14 +261,14 @@ function collectDescendants(nodes: MenuRow[], targetId: number, result: Set<numb
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         @if (form().type === 2) {
           <t-form-item label="是否缓存" name="keepAlive">
             <t-switch
               [value]="form().keepAlive"
-              (valueChange)="onKeepAliveChange($event)"
+              (valueChange)="patchForm('keepAlive', $event === true)"
             />
           </t-form-item>
         }
@@ -301,24 +287,15 @@ function collectDescendants(nodes: MenuRow[], targetId: number, result: Set<numb
     </t-dialog>
   `,
 })
-export class MenuListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class MenuListComponent extends CrudPage<MenuRow, MenuForm> {
+  /** 仅用于派生 create/update/delete 地址；菜单列表实际调用 /system/menu/list 返回整棵树。 */
+  protected readonly pageUrl = '/admin-api/system/menu/page';
+  protected readonly entityName = '菜单';
 
-  readonly menus = signal<MenuRow[]>([]);
-  readonly menuCount = computed(() => flattenMenus(this.menus()).length);
   readonly treeConfig: TableTreeConfig = { childrenKey: 'children' };
-  readonly loading = signal(false);
 
   readonly queryName = signal('');
   readonly queryStatus = signal<number | null>(null);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<MenuRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<MenuForm>({ ...EMPTY_FORM });
 
   readonly statusOptions = [
     { label: '正常', value: 0 },
@@ -333,10 +310,10 @@ export class MenuListComponent implements OnInit {
   readonly parentOptions = computed<OptionRow[]>(() => {
     const editingId = this.editingId();
     const excluded = new Set<number>();
-    if (editingId != null) collectDescendants(this.menus(), editingId, excluded);
+    if (editingId != null) collectDescendants(this.rows(), editingId, excluded);
     return [
       { label: '主类目', value: 0 },
-      ...flattenMenus(this.menus())
+      ...flattenMenus(this.rows())
         .filter((row) => !excluded.has(row.id))
         .map((row) => ({
           label: `${'　'.repeat(row.depth)}${row.name}`,
@@ -357,11 +334,7 @@ export class MenuListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 240, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
-  }
-
-  async load(): Promise<void> {
+  override async load(): Promise<void> {
     this.loading.set(true);
     try {
       const result = await firstValueFrom(
@@ -373,30 +346,73 @@ export class MenuListComponent implements OnInit {
         }),
       );
       if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.menus.set(buildTree(result.data ?? []));
+      const tree = buildTree(result.data ?? []);
+      this.rows.set(tree);
+      this.total.set(flattenMenus(tree).length);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载菜单失败');
+      this.message.error(this.errorText(error, '加载菜单失败'));
     } finally {
       this.loading.set(false);
     }
   }
 
-  search(): void {
-    void this.load();
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      status: this.queryStatus(),
+    };
   }
 
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.queryStatus.set(null);
-    void this.load();
   }
 
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
+  override emptyForm(): MenuForm {
+    return { ...EMPTY_FORM };
   }
 
-  openCreate(): void {
+  toForm(menu: MenuRow): MenuForm {
+    return {
+      parentId: menu.parentId ?? 0,
+      type: menu.type ?? 2,
+      name: menu.name,
+      sort: menu.sort ?? 0,
+      path: menu.path ?? '',
+      component: menu.component ?? '',
+      componentName: menu.componentName ?? '',
+      permission: menu.permission ?? '',
+      icon: menu.icon ?? '',
+      visible: menu.visible ?? true,
+      status: menu.status ?? 0,
+      keepAlive: menu.keepAlive ?? false,
+    };
+  }
+
+  protected override toPayload(form: MenuForm): Record<string, unknown> {
+    return {
+      parentId: form.parentId,
+      type: form.type,
+      name: form.name.trim(),
+      sort: Number(form.sort) || 0,
+      path: form.type === 3 ? undefined : form.path.trim() || undefined,
+      component: form.type === 2 ? form.component.trim() || undefined : undefined,
+      componentName: form.type === 2 ? form.componentName.trim() || undefined : undefined,
+      permission: form.type === 1 ? undefined : form.permission.trim() || undefined,
+      icon: form.type === 3 ? undefined : form.icon.trim() || undefined,
+      visible: form.type === 3 ? true : form.visible,
+      status: form.status,
+      keepAlive: form.type === 2 ? form.keepAlive : false,
+    };
+  }
+
+  protected override validateForm(form: MenuForm): string | null {
+    if (!form.name.trim()) return '菜单名称不能为空';
+    if (form.type !== 3 && !form.path.trim()) return '目录和菜单的路由地址不能为空';
+    return null;
+  }
+
+  override openCreate(): void {
     this.editingId.set(null);
     this.form.set({ ...EMPTY_FORM, parentId: 0, type: 1, sort: this.nextSort(0) });
     this.dialogVisible.set(true);
@@ -413,137 +429,8 @@ export class MenuListComponent implements OnInit {
     this.dialogVisible.set(true);
   }
 
-  async edit(row: MenuRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<MenuRow>>('/admin-api/system/menu/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取菜单失败');
-      const menu = result.data;
-      this.editingId.set(menu.id);
-      this.form.set({
-        parentId: menu.parentId ?? 0,
-        type: menu.type ?? 2,
-        name: menu.name,
-        sort: menu.sort ?? 0,
-        path: menu.path ?? '',
-        component: menu.component ?? '',
-        componentName: menu.componentName ?? '',
-        permission: menu.permission ?? '',
-        icon: menu.icon ?? '',
-        visible: menu.visible ?? true,
-        status: menu.status ?? 0,
-        keepAlive: menu.keepAlive ?? false,
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取菜单失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('菜单名称不能为空');
-      return;
-    }
-    if (form.type !== 3 && !form.path.trim()) {
-      this.message.warning('目录和菜单的路由地址不能为空');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        parentId: form.parentId,
-        type: form.type,
-        name: form.name.trim(),
-        sort: Number(form.sort) || 0,
-        path: form.type === 3 ? undefined : form.path.trim() || undefined,
-        component: form.type === 2 ? form.component.trim() || undefined : undefined,
-        componentName: form.type === 2 ? form.componentName.trim() || undefined : undefined,
-        permission: form.type === 1 ? undefined : form.permission.trim() || undefined,
-        icon: form.type === 3 ? undefined : form.icon.trim() || undefined,
-        visible: form.type === 3 ? true : form.visible,
-        status: form.status,
-        keepAlive: form.type === 2 ? form.keepAlive : false,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/menu/update'
-            : '/admin-api/system/menu/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新菜单' : '已新增菜单');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: MenuRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/menu/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除菜单');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  onParentChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('parentId', single == null || single === '' ? 0 : Number(single));
-  }
-
-  onTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('type', single == null || single === '' ? 2 : Number(single));
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', single == null || single === '' ? 0 : Number(single));
-  }
-
-  onVisibleChange(value: SwitchValue): void {
-    this.patchForm('visible', Boolean(value));
-  }
-
-  onKeepAliveChange(value: SwitchValue): void {
-    this.patchForm('keepAlive', Boolean(value));
-  }
-
-  onSortChange(value: string): void {
+  onSortChange(value: string | number): void {
     this.patchForm('sort', Number(value) || 0);
-  }
-
-  patchForm<K extends keyof MenuForm>(key: K, value: MenuForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
   }
 
   typeText(type: number): string {
@@ -556,7 +443,7 @@ export class MenuListComponent implements OnInit {
 
   /** 同级节点最大排序 + 1，减少手工调整。 */
   private nextSort(parentId: number): number {
-    const siblings = flattenMenus(this.menus()).filter((row) => row.parentId === parentId);
+    const siblings = flattenMenus(this.rows()).filter((row) => row.parentId === parentId);
     return siblings.reduce((max, row) => Math.max(max, row.sort ?? 0), 0) + 1;
   }
 }

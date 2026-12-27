@@ -1,13 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -16,18 +8,14 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
+import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, DeptRow, OptionRow } from '../../../core/models';
 import { buildTree } from '../../../core/tree.util';
 
@@ -122,20 +110,20 @@ function collectDescendants(nodes: DeptRow[], targetId: number, result: Set<numb
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
           <span class="spacer"></span>
-          <span class="page-subtitle">共 {{ tableRows().length }} 条</span>
+          <span class="page-subtitle">共 {{ total() }} 条</span>
         </div>
       </div>
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
-          [data]="tableRows()"
+          [data]="rows()"
           [columns]="columns"
           [loading]="loading()"
         >
@@ -182,7 +170,7 @@ function collectDescendants(nodes: DeptRow[], targetId: number, result: Set<numb
             placeholder="请选择上级部门"
             [options]="parentOptions()"
             [value]="form().parentId"
-            (valueChange)="onParentChange($event)"
+            (valueChange)="patchForm('parentId', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="部门名称" name="name">
@@ -207,7 +195,7 @@ function collectDescendants(nodes: DeptRow[], targetId: number, result: Set<numb
             clearable
             [options]="leaderOptions()"
             [value]="form().leaderUserId"
-            (valueChange)="onLeaderChange($event)"
+            (valueChange)="patchForm('leaderUserId', asNumber($event))"
           />
         </t-form-item>
         <t-form-item label="联系电话" name="phone">
@@ -230,7 +218,7 @@ function collectDescendants(nodes: DeptRow[], targetId: number, result: Set<numb
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
       </t-form>
@@ -248,13 +236,12 @@ function collectDescendants(nodes: DeptRow[], targetId: number, result: Set<numb
     </t-dialog>
   `,
 })
-export class DeptListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class DeptListComponent extends CrudPage<DeptTableRow, DeptForm> {
+  /** 仅用于派生 create/update/delete 地址；部门列表实际调用 /system/dept/list 返回整棵树。 */
+  protected readonly pageUrl = '/admin-api/system/dept/page';
+  protected readonly entityName = '部门';
 
-  readonly depts = signal<DeptRow[]>([]);
-  readonly tableRows = computed(() => flattenDepts(this.depts()));
-  readonly loading = signal(false);
+  private readonly tree = signal<DeptRow[]>([]);
 
   readonly queryName = signal('');
   readonly queryStatus = signal<number | null>(null);
@@ -264,13 +251,6 @@ export class DeptListComponent implements OnInit {
     this.users().map((user) => ({ label: user.nickname, value: user.id })),
   );
 
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<DeptRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<DeptForm>({ ...EMPTY_FORM });
-
   readonly statusOptions = [
     { label: '正常', value: 0 },
     { label: '停用', value: 1 },
@@ -279,10 +259,10 @@ export class DeptListComponent implements OnInit {
   readonly parentOptions = computed<OptionRow[]>(() => {
     const editingId = this.editingId();
     const excluded = new Set<number>();
-    if (editingId != null) collectDescendants(this.depts(), editingId, excluded);
+    if (editingId != null) collectDescendants(this.tree(), editingId, excluded);
     return [
       { label: '主类目', value: 0 },
-      ...flattenDepts(this.depts())
+      ...this.rows()
         .filter((row) => !excluded.has(row.id))
         .map((row) => ({
           label: `${'　'.repeat(row.depth)}${row.name}`,
@@ -302,12 +282,11 @@ export class DeptListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 280, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override initExtra(): void {
     void this.loadUsers();
   }
 
-  async load(): Promise<void> {
+  override async load(): Promise<void> {
     this.loading.set(true);
     try {
       const result = await firstValueFrom(
@@ -319,30 +298,69 @@ export class DeptListComponent implements OnInit {
         }),
       );
       if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.depts.set(buildTree(result.data ?? []));
+      const tree = buildTree(result.data ?? []);
+      this.tree.set(tree);
+      this.rows.set(flattenDepts(tree));
+      this.total.set(this.rows().length);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载部门失败');
+      this.message.error(this.errorText(error, '加载部门失败'));
     } finally {
       this.loading.set(false);
     }
   }
 
-  search(): void {
-    void this.load();
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      status: this.queryStatus(),
+    };
   }
 
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.queryStatus.set(null);
-    void this.load();
   }
 
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
+  override emptyForm(): DeptForm {
+    return { ...EMPTY_FORM };
   }
 
-  openCreate(): void {
+  toForm(dept: DeptRow): DeptForm {
+    return {
+      parentId: dept.parentId ?? 0,
+      name: dept.name,
+      sort: dept.sort ?? 0,
+      leaderUserId: dept.leaderUserId ?? null,
+      phone: dept.phone ?? '',
+      email: dept.email ?? '',
+      status: dept.status ?? 0,
+    };
+  }
+
+  protected override toPayload(form: DeptForm): Record<string, unknown> {
+    return {
+      parentId: form.parentId,
+      name: form.name.trim(),
+      sort: Number(form.sort) || 0,
+      leaderUserId: form.leaderUserId ?? undefined,
+      phone: form.phone.trim() || undefined,
+      email: form.email.trim() || undefined,
+      status: form.status,
+    };
+  }
+
+  protected override validateForm(form: DeptForm): string | null {
+    if (!form.name.trim()) return '部门名称不能为空';
+    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      return '邮箱格式不正确';
+    }
+    if (form.phone && !/^[0-9-]{6,20}$/.test(form.phone.trim())) {
+      return '联系电话格式不正确';
+    }
+    return null;
+  }
+
+  override openCreate(): void {
     this.editingId.set(null);
     this.form.set({ ...EMPTY_FORM, sort: this.nextSort(0) });
     this.dialogVisible.set(true);
@@ -352,78 +370,6 @@ export class DeptListComponent implements OnInit {
     this.editingId.set(null);
     this.form.set({ ...EMPTY_FORM, parentId: row.id, sort: this.nextSort(row.id) });
     this.dialogVisible.set(true);
-  }
-
-  async edit(row: DeptRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<DeptRow>>('/admin-api/system/dept/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取部门失败');
-      const dept = result.data;
-      this.editingId.set(dept.id);
-      this.form.set({
-        parentId: dept.parentId ?? 0,
-        name: dept.name,
-        sort: dept.sort ?? 0,
-        leaderUserId: dept.leaderUserId ?? null,
-        phone: dept.phone ?? '',
-        email: dept.email ?? '',
-        status: dept.status ?? 0,
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取部门失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('部门名称不能为空');
-      return;
-    }
-    if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      this.message.warning('邮箱格式不正确');
-      return;
-    }
-    if (form.phone && !/^[0-9-]{6,20}$/.test(form.phone.trim())) {
-      this.message.warning('联系电话格式不正确');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        parentId: form.parentId,
-        name: form.name.trim(),
-        sort: Number(form.sort) || 0,
-        leaderUserId: form.leaderUserId ?? undefined,
-        phone: form.phone.trim() || undefined,
-        email: form.email.trim() || undefined,
-        status: form.status,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/dept/update'
-            : '/admin-api/system/dept/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新部门' : '已新增部门');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
   }
 
   async toggleStatus(row: DeptRow): Promise<void> {
@@ -445,55 +391,12 @@ export class DeptListComponent implements OnInit {
       this.message.success(nextStatus === 0 ? '已启用' : '已停用');
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '操作失败');
+      this.message.error(this.errorText(error, '操作失败'));
     }
   }
 
-  askDelete(row: DeptRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/dept/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除部门');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  onParentChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('parentId', single == null || single === '' ? 0 : Number(single));
-  }
-
-  onLeaderChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('leaderUserId', single == null || single === '' ? null : Number(single));
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', single == null || single === '' ? 0 : Number(single));
-  }
-
-  onSortChange(value: string): void {
+  onSortChange(value: string | number): void {
     this.patchForm('sort', Number(value) || 0);
-  }
-
-  patchForm<K extends keyof DeptForm>(key: K, value: DeptForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
   }
 
   leaderName(leaderUserId?: number): string {
@@ -513,7 +416,7 @@ export class DeptListComponent implements OnInit {
   }
 
   private nextSort(parentId: number): number {
-    const siblings = flattenDepts(this.depts()).filter((row) => row.parentId === parentId);
+    const siblings = this.rows().filter((row) => row.parentId === parentId);
     return siblings.reduce((max, row) => Math.max(max, row.sort ?? 0), 0) + 1;
   }
 }
