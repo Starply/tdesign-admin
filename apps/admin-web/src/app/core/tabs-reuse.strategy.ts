@@ -23,13 +23,21 @@ function routeKey(route: ActivatedRouteSnapshot): string {
 @Injectable()
 export class TabsReuseStrategy implements RouteReuseStrategy {
   private readonly handles = new Map<string, DetachedRouteHandle>();
+  private readonly skipStore = new Set<string>();
   private readonly tabs = inject(TabsService);
 
+  /** 刷新当前页签时跳过一次缓存，让离开的页面实例被销毁并在返回时重建。 */
+  skipNextStore(path: string): void {
+    this.skipStore.add(path);
+  }
+
   shouldDetach(route: ActivatedRouteSnapshot): boolean {
+    const key = routeKey(route);
+    if (this.skipStore.delete(key)) return false;
     // 仅缓存仍处于打开状态的页签；关闭后的页面重新进入时创建新实例。
     return (
       !!route.data?.['title'] &&
-      this.tabs.tabs().some((tab) => tab.path === routeKey(route))
+      this.tabs.tabs().some((tab) => tab.path === key)
     );
   }
 

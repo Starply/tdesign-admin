@@ -1,3 +1,4 @@
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { Route, Routes } from '@angular/router';
 
 import { authGuard } from './core/auth.guard';
@@ -17,6 +18,14 @@ function flattenMenus(menus: MenuNode[]): MenuNode[] {
 /** 未迁移页面统一落到占位组件，避免点击后端菜单直接 404。 */
 const pendingComponent = () =>
   import('./pages/error/pending.component').then((m) => m.PendingComponent);
+
+/** 刷新页签时的空过渡页，不渲染内容，也不登记页签。 */
+@Component({
+  selector: 'app-route-refresh',
+  template: '',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+class RouteRefreshComponent {}
 
 /**
  * 根据后端菜单生成路由表。
@@ -59,6 +68,8 @@ export function buildRoutes(menus: MenuNode[]): Routes {
       children: [
         { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
         dashboardRoute,
+        // 刷新当前页签时短暂停留的空页面，用于销毁并重建目标页面实例。
+        { path: '__refresh', component: RouteRefreshComponent },
         // 后端菜单未单列的任务日志页，由定时任务页跳转进入。
         {
           path: 'infra/job-log',

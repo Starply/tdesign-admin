@@ -10,18 +10,23 @@ const STORAGE_KEY = 'tdesign-admin.theme';
 const DEFAULT_SETTINGS: ThemeSettings = {
   dark: false,
   compact: false,
-  brand: '#0052d9',
+  brand: '#409eff',
 };
+
+/** 旧版默认主题色，读取到旧默认值时迁移为新版默认值。 */
+const LEGACY_DEFAULT_BRAND = '#0052d9';
 
 function loadSettings(): ThemeSettings {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<ThemeSettings>;
+    const storedBrand =
+      typeof parsed.brand === 'string' ? parsed.brand : DEFAULT_SETTINGS.brand;
     return {
       dark: parsed.dark === true,
       compact: parsed.compact === true,
-      brand: typeof parsed.brand === 'string' ? parsed.brand : DEFAULT_SETTINGS.brand,
+      brand: storedBrand === LEGACY_DEFAULT_BRAND ? DEFAULT_SETTINGS.brand : storedBrand,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -41,11 +46,17 @@ export class ThemeService {
   readonly compact = computed(() => this.settings().compact);
   readonly brand = computed(() => this.settings().brand);
 
-  readonly brandOptions = [
-    { label: '拂晓蓝', value: '#0052d9' },
-    { label: '生机绿', value: '#00a870' },
-    { label: '日暮橙', value: '#ed7b2f' },
-    { label: '紫罗兰', value: '#834ec2' },
+  /** 与原版设置抽屉一致的系统主题色板。 */
+  readonly brandOptions: readonly string[] = [
+    '#409eff',
+    '#5b5bd6',
+    '#009688',
+    '#536dfe',
+    '#ff5c93',
+    '#ee4f12',
+    '#0096c7',
+    '#9c27b0',
+    '#ff9800',
   ];
 
   constructor() {
@@ -58,8 +69,16 @@ export class ThemeService {
     this.settings.update((settings) => ({ ...settings, dark: !settings.dark }));
   }
 
+  setDark(dark: boolean): void {
+    this.settings.update((settings) => ({ ...settings, dark }));
+  }
+
   toggleCompact(): void {
     this.settings.update((settings) => ({ ...settings, compact: !settings.compact }));
+  }
+
+  setCompact(compact: boolean): void {
+    this.settings.update((settings) => ({ ...settings, compact }));
   }
 
   setBrand(brand: string): void {

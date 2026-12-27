@@ -1,39 +1,50 @@
 import {
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { NavigationEnd, RouteReuseStrategy, Router, RouterOutlet } from '@angular/router';
+import {
+  NavigationEnd,
+  RouteReuseStrategy,
+  Router,
+  RouterLink,
+  RouterOutlet,
+} from '@angular/router';
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  TAside,
   TAvatar,
-  TButton,
-  TContent,
-  THeader,
-  TLayout,
-  TMenu,
-  TSubmenu,
-  TSelect,
-  TTag,
+  TDialog,
+  TDivider,
+  TDrawer,
+  TDropdown,
+  TSwitch,
 } from '@tdesign-ng/components';
 import type {
-  SelectMultipleValue,
-  SelectSingleValue,
+  DropdownClickEvent,
+  DropdownOption,
+  SwitchValue,
 } from '@tdesign-ng/components';
 import { TIcon, TD_ICON_NAMES } from '@tdesign-ng/icons';
 
 import { AuthService } from '../core/auth.service';
 import { MenuNode } from '../core/models';
 import { TabsReuseStrategy } from '../core/tabs-reuse.strategy';
-import { TabsService } from '../core/tabs.service';
+import { HOME_PATH, TabsService } from '../core/tabs.service';
+import type { TabItem } from '../core/tabs.service';
 import { ThemeService } from '../core/theme.service';
+
+const COLLAPSE_KEY = 'tdesign-admin.layout.collapsed';
+const APP_TITLE = '芋道管理系统';
+const MOBILE_QUERY = '(max-width: 767px)';
 
 /** 隐藏菜单（visible=false）连同其子菜单一起不展示。 */
 function visibleMenus(menus: MenuNode[]): MenuNode[] {
@@ -45,463 +56,508 @@ function visibleMenus(menus: MenuNode[]): MenuNode[] {
     }));
 }
 
+function readCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** 将后端菜单的 Element Plus / FontAwesome 图标映射到可用的 TDesign 图标。 */
+const ICON_MAP: Record<string, string> = {
+  'ep:tools': 'setting',
+  'fa-solid:house-user': 'home',
+  'ep:house': 'home',
+  'fa:bars': 'menu',
+  'ep:avatar': 'user',
+  'ep:user': 'user',
+  'ep:menu': 'menu',
+  'fa:address-card': 'user',
+  'fa:address-book-o': 'user',
+  'ep:collection': 'folder',
+  'ep:chat-dot-round': 'notification',
+  'ep:message': 'mail',
+  'fa:stack-exchange': 'share',
+  'ep:connection': 'share',
+  'fa:edit': 'edit',
+  'fa-solid:mail-bulk': 'mail',
+  'fa:universal-access': 'user',
+  'fa:tag': 'tag',
+  'ep:message-box': 'mail',
+  'fa:archive': 'folder',
+  'ep:takeaway-box': 'notification',
+  'ep:document-copy': 'copy',
+  'ep:position': 'location',
+  'ep:promotion': 'share',
+  'fa:dashcube': 'link',
+  'fa:hdd-o': 'folder',
+  'fa:key': 'lock-on',
+  'fa:rocket': 'jump',
+  'ep:set-up': 'setting',
+  'fa:map-marker': 'location',
+  'ep:monitor': 'browse',
+  'ep:aim': 'star',
+  'ep:bicycle': 'cart',
+  'fa:tree': 'share',
+  'fa:battery-3': 'time',
+  'ep:calendar': 'calendar',
+  'fa:power-off': 'stop',
+  'ep:data-analysis': 'filter',
+  'fa:wpforms': 'edit',
+  'fa:fighter-jet': 'jump',
+  'fa:tasks': 'check-circle',
+  'ep:place': 'location',
+  'ep:warning-filled': 'error-circle',
+  'ep:files': 'file',
+  'fa-solid:file-signature': 'file',
+  'ep:upload-filled': 'upload',
+  'fa-solid:tasks': 'check-circle',
+  'fa:connectdevelop': 'setting',
+  'fa-solid:box': 'folder',
+  'fa:reddit-square': 'browse',
+  'ep:coffee-cup': 'heart',
+  'fa:eye': 'browse',
+};
+
+const TD_ICON_SET = new Set(TD_ICON_NAMES);
+
+function resolveMenuIcon(icon?: string): string | null {
+  if (!icon) return null;
+  if (TD_ICON_SET.has(icon)) return icon;
+  return ICON_MAP[icon] ?? 'menu';
+}
+
+interface FlyoutState {
+  menu: MenuNode;
+  top: number;
+  left: number;
+}
+
 @Component({
   selector: 'app-admin-layout',
   imports: [
     RouterOutlet,
+    RouterLink,
     NgTemplateOutlet,
-    TLayout,
-    TAside,
-    THeader,
-    TContent,
-    TIcon,
-    TTag,
-    TSelect,
     TAvatar,
-    TButton,
+    TDialog,
+    TDivider,
+    TDrawer,
+    TDropdown,
+    TSwitch,
+    TIcon,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <t-layout class="shell">
-      <t-aside width="232px" class="sidebar" [class.sidebar--open]="mobileOpen()">
-        <div class="brand">
-          <span class="brand__logo">Y</span>
-          <div>
-            <div class="brand__name">芋道管理后台</div>
-            <div class="brand__sub">Angular 版</div>
-          </div>
-        </div>
+    <div class="admin-layout">
+      <aside
+        class="layout-sidebar"
+        [class.layout-sidebar--collapsed]="collapsedMenu()"
+        [class.layout-sidebar--mobile-open]="isMobile() && mobileOpen()"
+      >
+        <a class="layout-logo" routerLink="/" (click)="mobileOpen.set(false)">
+          <img class="layout-logo__img" src="logo.png" [alt]="title" />
+          @if (!collapsedMenu()) {
+            <span class="layout-logo__title">{{ title }}</span>
+          }
+        </a>
 
-        <nav class="side-menu">
+        <nav class="side-menu" aria-label="主导航">
           <ng-container
             [ngTemplateOutlet]="menuNodes"
             [ngTemplateOutletContext]="{ $implicit: menus(), level: 0 }"
           />
         </nav>
+      </aside>
 
-        <ng-template #menuNodes let-items let-level="level">
-          @for (item of items; track item.id) {
-            @if (item.children?.length) {
-              <div
-                class="side-menu__title"
-                [style.paddingLeft.px]="12 + level * 14"
-                (click)="toggleExpand(item.id)"
-              >
-                <span class="side-menu__text">{{ item.name }}</span>
-                <span class="side-menu__arrow">
-                  {{ expanded().has(item.id) ? '▾' : '▸' }}
-                </span>
-              </div>
-              @if (expanded().has(item.id)) {
-                <ng-container
-                  [ngTemplateOutlet]="menuNodes"
-                  [ngTemplateOutletContext]="{ $implicit: item.children, level: level + 1 }"
-                />
-              }
-            } @else {
-              <div
-                class="side-menu__item"
-                [class.side-menu__item--active]="activePath() === item.path"
-                [style.paddingLeft.px]="12 + level * 14"
-                (click)="navigate(item.path)"
-              >
-                <t-icon [name]="iconName(item.icon)" />
-                <span class="side-menu__text">{{ item.name }}</span>
-              </div>
-            }
-          }
-        </ng-template>
-
-        <div class="sidebar__footer">PoC · tdesign-ng 0.5.0</div>
-      </t-aside>
-
-      @if (mobileOpen()) {
-        <div class="sidebar-mask" (click)="mobileOpen.set(false)"></div>
+      @if (isMobile() && mobileOpen()) {
+        <button
+          type="button"
+          class="layout-mask"
+          aria-label="关闭导航"
+          (click)="mobileOpen.set(false)"
+        ></button>
       }
 
-      <t-layout class="shell-body">
-        <t-header class="topbar">
-          <div class="topbar__left">
-            <span class="menu-toggle">
-              <t-button
-                variant="text"
-                theme="default"
-                aria-label="展开菜单"
-                (click)="mobileOpen.set(!mobileOpen())"
-              >
-                <t-icon name="menu" />
-              </t-button>
-            </span>
-            <nav class="topbar__crumb">
-              @for (name of breadcrumbs(); track $index) {
-                <span class="crumb">{{ name }}</span>
-                @if (!$last) {
-                  <span class="crumb__sep">/</span>
-                }
-              }
-            </nav>
-          </div>
-          <div class="topbar__right">
-            <t-select
-              class="theme-select"
-              [options]="brandOptions"
-              [value]="brand()"
-              (valueChange)="setBrand($event)"
-            />
-            <t-button variant="text" theme="default" (click)="toggleDark()">
-              {{ dark() ? '亮色' : '暗色' }}
-            </t-button>
-            <t-button
-              class="topbar__compact"
-              variant="text"
-              theme="default"
-              (click)="toggleCompact()"
-            >
-              {{ compact() ? '标准' : '紧凑' }}
-            </t-button>
-            <t-tag class="topbar__tag" theme="success" variant="light">真实后端</t-tag>
-            <t-avatar shape="circle" [content]="avatarText()" />
-            <span class="topbar__user">{{ user()?.nickname }}</span>
-            <t-button variant="text" theme="default" (click)="logout()">
-              退出登录
-            </t-button>
-          </div>
-        </t-header>
+      @if (flyout(); as flyoutState) {
+        <div
+          class="side-menu-flyout"
+          [style.top.px]="flyoutState.top"
+          [style.left.px]="flyoutState.left"
+          (mouseenter)="keepFlyout()"
+          (mouseleave)="scheduleCloseFlyout()"
+        >
+          <ng-container
+            [ngTemplateOutlet]="flyoutNodes"
+            [ngTemplateOutletContext]="{ $implicit: flyoutState.menu.children ?? [], level: 1 }"
+          />
+        </div>
+      }
 
-        <div class="tabbar">
-          @for (tab of tabs(); track tab.path) {
+      <ng-template #menuNodes let-items let-level="level">
+        @for (item of items; track item.id) {
+          @if (hasChildren(item)) {
             <div
-              class="tab"
-              [class.tab--active]="activePath() === tab.path"
-              (click)="selectTab(tab.path)"
+              class="side-menu__group"
+              (mouseenter)="openFlyout(item, $event)"
+              (mouseleave)="scheduleCloseFlyout()"
             >
-              <span class="tab__title">{{ tab.title }}</span>
-              @if (tab.closable) {
-                <span
-                  class="tab__close"
-                  role="button"
-                  aria-label="关闭页签"
-                  (click)="closeTab(tab.path, $event)"
-                >
-                  ×
-                </span>
+              <div
+                class="side-menu__item side-menu__title"
+                [class.side-menu__title--active]="isDescendantActive(item)"
+                [style.paddingLeft.px]="itemPaddingLeft(level)"
+                [attr.title]="collapsedMenu() && level === 0 ? item.name : null"
+                (click)="onMenuTitleClick(item)"
+              >
+                @if (iconName(item.icon); as icon) {
+                  <t-icon class="side-menu__icon" [name]="icon" />
+                }
+                <span class="side-menu__title-text">{{ item.name }}</span>
+                <t-icon
+                  class="side-menu__arrow"
+                  [class.side-menu__arrow--open]="expanded().has(item.id)"
+                  name="chevron-down"
+                />
+              </div>
+              @if (!collapsedMenu() && expanded().has(item.id)) {
+                <div class="side-menu__sub">
+                  <ng-container
+                    [ngTemplateOutlet]="menuNodes"
+                    [ngTemplateOutletContext]="{ $implicit: item.children, level: level + 1 }"
+                  />
+                </div>
               }
             </div>
+          } @else {
+            <div
+              class="side-menu__item"
+              [class.side-menu__item--active]="activePath() === item.path"
+              [style.paddingLeft.px]="itemPaddingLeft(level)"
+              [attr.title]="collapsedMenu() && level === 0 ? item.name : null"
+              (click)="navigate(item.path)"
+            >
+              @if (iconName(item.icon); as icon) {
+                <t-icon class="side-menu__icon" [name]="icon" />
+              }
+              <span class="side-menu__title-text">{{ item.name }}</span>
+            </div>
           }
+        }
+      </ng-template>
+
+      <ng-template #flyoutNodes let-items let-level="level">
+        @for (item of items; track item.id) {
+          @if (hasChildren(item)) {
+            <div class="side-menu-flyout__group">{{ item.name }}</div>
+            <ng-container
+              [ngTemplateOutlet]="flyoutNodes"
+              [ngTemplateOutletContext]="{ $implicit: item.children, level: level + 1 }"
+            />
+          } @else {
+            <div
+              class="side-menu-flyout__item"
+              [class.side-menu-flyout__item--active]="activePath() === item.path"
+              [style.paddingLeft.px]="12 + (level - 1) * 12"
+              (click)="navigate(item.path)"
+            >
+              @if (iconName(item.icon); as icon) {
+                <t-icon [name]="icon" size="16px" />
+              }
+              <span>{{ item.name }}</span>
+            </div>
+          }
+        }
+      </ng-template>
+
+      <div class="layout-main">
+        <div class="layout-toolbar">
+          <header class="topbar">
+            <div class="topbar__left">
+              <button
+                type="button"
+                class="header-action collapse-btn"
+                [attr.aria-expanded]="sidebarOpen()"
+                [attr.aria-label]="sidebarOpen() ? '收起导航' : '展开导航'"
+                [title]="sidebarOpen() ? '收起导航' : '展开导航'"
+                (click)="toggleSidebar()"
+              >
+                @if (sidebarOpen()) {
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 6h16M4 12h9M4 18h16" />
+                    <path d="M20 9l-3 3 3 3" />
+                  </svg>
+                } @else {
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 6h16M11 12h9M4 18h16" />
+                    <path d="M7 9l3 3-3 3" />
+                  </svg>
+                }
+              </button>
+              <nav class="breadcrumb" aria-label="面包屑">
+                @for (name of breadcrumbs(); track $index) {
+                  <span
+                    class="breadcrumb__item"
+                    [class.breadcrumb__item--last]="$last"
+                  >
+                    {{ name }}
+                  </span>
+                  @if (!$last) {
+                    <span class="breadcrumb__sep">/</span>
+                  }
+                }
+              </nav>
+            </div>
+
+            <div class="topbar__right">
+              <button
+                type="button"
+                class="header-action"
+                title="项目配置"
+                aria-label="项目配置"
+                (click)="settingVisible.set(true)"
+              >
+                <t-icon name="setting" size="18px" />
+              </button>
+
+              <div class="header-action header-theme-switch" title="切换暗黑模式">
+                <t-switch
+                  [value]="dark()"
+                  [label]="darkLabel"
+                  aria-label="切换暗黑模式"
+                  (valueChange)="onDarkChange($event)"
+                />
+              </div>
+
+              <button
+                type="button"
+                class="header-action"
+                [attr.aria-label]="isFullscreen() ? '退出全屏' : '全屏'"
+                [attr.aria-pressed]="isFullscreen()"
+                [title]="isFullscreen() ? '退出全屏' : '全屏'"
+                (click)="toggleFullscreen()"
+              >
+                @if (isFullscreen()) {
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+                  </svg>
+                } @else {
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="18"
+                    height="18"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+                  </svg>
+                }
+              </button>
+
+              <div class="header-action user-info">
+                <t-dropdown
+                  [options]="userOptions"
+                  trigger="click"
+                  placement="bottom-right"
+                  (click)="onUserAction($event)"
+                >
+                  <div class="user-info__trigger">
+                    <t-avatar
+                      shape="circle"
+                      size="35px"
+                      [image]="avatarUrl()"
+                      [content]="avatarText()"
+                      [hideOnLoadFailed]="true"
+                    />
+                    <span class="user-info__name">{{ user()?.nickname ?? 'Admin' }}</span>
+                  </div>
+                </t-dropdown>
+              </div>
+            </div>
+          </header>
+
+          <div class="tags-view">
+            <button
+              type="button"
+              class="tags-view__tool tags-view__tool--first"
+              aria-label="向左滚动标签"
+              title="向左滚动标签"
+              (click)="scrollTags(-200)"
+            >
+              <t-icon name="arrow-left" />
+            </button>
+            <div class="tags-view__viewport">
+              <div class="tags-view__list" #tagsWrap>
+                @for (tab of tabs(); track tab.path) {
+                  <div
+                    class="tags-view__item"
+                    [class.tags-view__item--active]="activePath() === tab.path"
+                    [class.tags-view__item--closable]="tab.closable"
+                    role="link"
+                    tabindex="0"
+                    (click)="selectTab(tab.path)"
+                    (keydown.enter)="selectTab(tab.path)"
+                    (auxclick)="onTagAuxClick($event, tab)"
+                  >
+                    <span class="tags-view__link">{{ tab.title }}</span>
+                    @if (tab.closable) {
+                      <button
+                        type="button"
+                        class="tags-view__close"
+                        [attr.aria-label]="'关闭页签: ' + tab.title"
+                        (click)="closeTab($event, tab.path)"
+                      >
+                        <t-icon name="close" size="13px" />
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+            <button
+              type="button"
+              class="tags-view__tool"
+              aria-label="向右滚动标签"
+              title="向右滚动标签"
+              (click)="scrollTags(200)"
+            >
+              <t-icon name="arrow-right" />
+            </button>
+            <button
+              type="button"
+              class="tags-view__tool"
+              aria-label="刷新当前页"
+              title="刷新当前页"
+              (click)="refreshActive()"
+            >
+              <t-icon name="refresh" />
+            </button>
+            <div class="tags-view__more">
+              <t-dropdown
+                [options]="tagMenuOptions()"
+                trigger="click"
+                placement="bottom-right"
+                (click)="onTagMenu($event)"
+              >
+                <span
+                  class="tags-view__tool"
+                  role="button"
+                  aria-label="更多标签操作"
+                  title="更多标签操作"
+                >
+                  <t-icon name="more" />
+                </span>
+              </t-dropdown>
+            </div>
+          </div>
         </div>
 
-        <t-content class="content">
-          <router-outlet />
-        </t-content>
+        <div class="layout-scroll">
+          <div class="layout-page">
+            <router-outlet />
+          </div>
+          <footer class="app-footer">Copyright ©2021-present {{ title }}</footer>
+        </div>
+      </div>
 
-        <footer class="app-footer">
-          <span>© 2026 芋道管理后台 · Angular 版</span>
-          <span>基于 tdesign-ng 构建</span>
-        </footer>
-      </t-layout>
-    </t-layout>
+      <t-drawer
+        [visible]="settingVisible()"
+        header="项目配置"
+        placement="right"
+        size="350px"
+        [footer]="false"
+        drawerClassName="setting-drawer"
+        (visibleChange)="settingVisible.set($event)"
+      >
+        <div class="setting-panel">
+          <t-divider>主题</t-divider>
+          <div class="setting-row setting-row--center">
+            <t-switch
+              [value]="dark()"
+              [label]="darkLabel"
+              aria-label="切换暗黑模式"
+              (valueChange)="onDarkChange($event)"
+            />
+          </div>
+
+          <t-divider>系统主题</t-divider>
+          <div class="color-picker">
+            @for (color of brandOptions; track color) {
+              <button
+                type="button"
+                class="color-picker__option"
+                [class.color-picker__option--active]="brand() === color"
+                [style.background]="color"
+                [attr.aria-label]="color"
+                [attr.aria-pressed]="brand() === color"
+                (click)="setBrand(color)"
+              >
+                @if (brand() === color) {
+                  <t-icon name="check" size="16px" />
+                }
+              </button>
+            }
+          </div>
+
+          <t-divider>界面显示</t-divider>
+          <div class="setting-row">
+            <span>紧凑模式</span>
+            <t-switch
+              [value]="compact()"
+              aria-label="紧凑模式"
+              (valueChange)="onCompactChange($event)"
+            />
+          </div>
+        </div>
+      </t-drawer>
+
+      <t-dialog
+        [visible]="logoutVisible()"
+        header="退出登录"
+        theme="warning"
+        [confirmBtn]="'确定'"
+        [cancelBtn]="'取消'"
+        (visibleChange)="logoutVisible.set($event)"
+        (confirm)="confirmLogout()"
+      >
+        确定要退出登录吗？
+      </t-dialog>
+    </div>
   `,
-  styles: [
-    `
-      .shell {
-        height: 100vh;
-        overflow: hidden;
-      }
-
-      .shell-body {
-        height: 100vh;
-        min-width: 0;
-        min-height: 0;
-        overflow: hidden;
-      }
-
-      .sidebar {
-        display: flex;
-        height: 100vh;
-        min-height: 0;
-        flex: none;
-        flex-direction: column;
-        overflow: hidden;
-        background: var(--app-sidebar-bg);
-      }
-
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        padding: 18px 16px;
-        color: #fff;
-      }
-
-      .brand__logo {
-        display: inline-flex;
-        width: 34px;
-        height: 34px;
-        align-items: center;
-        justify-content: center;
-        border-radius: 8px;
-        background: var(--app-brand);
-        font-weight: 700;
-      }
-
-      .brand__name {
-        font-size: 14px;
-        font-weight: 600;
-      }
-
-      .brand__sub {
-        color: rgb(255 255 255 / 55%);
-        font-size: 12px;
-      }
-
-      .sidebar__footer {
-        margin-top: auto;
-        padding: 16px;
-        color: rgb(255 255 255 / 40%);
-        font-size: 12px;
-      }
-
-      .side-menu {
-        --td-scrollbar-color: rgb(255 255 255 / 18%);
-        --td-scrollbar-hover-color: rgb(255 255 255 / 35%);
-        flex: 1;
-        overflow-y: auto;
-        padding-bottom: 12px;
-      }
-
-      .side-menu__title,
-      .side-menu__item {
-        display: flex;
-        height: 40px;
-        align-items: center;
-        gap: 8px;
-        padding-right: 12px;
-        color: rgb(255 255 255 / 65%);
-        font-size: 14px;
-        cursor: pointer;
-        user-select: none;
-        transition: background 0.2s, color 0.2s;
-      }
-
-      .side-menu__title:hover,
-      .side-menu__item:hover {
-        background: rgb(255 255 255 / 8%);
-        color: #fff;
-      }
-
-      .side-menu__item--active,
-      .side-menu__item--active:hover {
-        background: var(--app-brand);
-        color: #fff;
-      }
-
-      .side-menu__text {
-        flex: 1;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .side-menu__arrow {
-        color: rgb(255 255 255 / 45%);
-        font-size: 12px;
-      }
-
-      .topbar {
-        display: flex;
-        height: 60px;
-        flex: none;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        padding: 0 24px;
-        border-bottom: 1px solid var(--app-card-border);
-        background: var(--app-card-bg);
-      }
-
-      .topbar__left {
-        display: flex;
-        min-width: 0;
-        flex: 1;
-        align-items: center;
-        gap: 8px;
-      }
-
-      .menu-toggle {
-        display: none;
-        flex: none;
-      }
-
-      .topbar__crumb {
-        display: flex;
-        min-width: 0;
-        align-items: center;
-        overflow: hidden;
-        color: var(--app-text-secondary);
-        font-size: 13px;
-        white-space: nowrap;
-      }
-
-      .crumb {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-
-      .crumb__sep {
-        flex: none;
-        margin: 0 6px;
-        color: var(--app-text-placeholder);
-      }
-
-      .sidebar-mask {
-        display: none;
-      }
-
-      .tabbar {
-        display: flex;
-        height: 40px;
-        flex: none;
-        align-items: center;
-        gap: 6px;
-        overflow-x: auto;
-        padding: 0 16px;
-        border-bottom: 1px solid var(--app-card-border);
-        background: var(--app-card-bg);
-      }
-
-      .tab {
-        display: inline-flex;
-        height: 28px;
-        align-items: center;
-        gap: 6px;
-        padding: 0 10px;
-        border: 1px solid var(--app-card-border);
-        border-radius: 4px;
-        background: var(--app-bg);
-        color: var(--app-text-secondary);
-        font-size: 13px;
-        cursor: pointer;
-        white-space: nowrap;
-        transition: background 0.2s, color 0.2s, border-color 0.2s;
-      }
-
-      .tab:hover {
-        color: var(--app-brand);
-      }
-
-      .tab--active,
-      .tab--active:hover {
-        border-color: var(--app-brand);
-        background: color-mix(in srgb, var(--app-brand) 12%, var(--app-card-bg));
-        color: var(--app-brand);
-        font-weight: 500;
-      }
-
-      .tab__close {
-        color: var(--app-text-placeholder);
-        font-size: 13px;
-        line-height: 1;
-      }
-
-      .tab__close:hover {
-        color: #d54941;
-      }
-
-      .topbar__right {
-        display: flex;
-        flex: none;
-        align-items: center;
-        gap: 12px;
-      }
-
-      .theme-select {
-        width: 118px;
-      }
-
-      .topbar__user {
-        font-size: 13px;
-      }
-
-      .content {
-        flex: 1;
-        min-height: 0;
-        overflow-y: auto;
-        padding: 24px;
-        background: var(--app-bg);
-      }
-
-      .app-footer {
-        display: flex;
-        height: 46px;
-        flex: none;
-        align-items: center;
-        justify-content: center;
-        gap: 12px;
-        border-top: 1px solid var(--app-card-border);
-        background: var(--app-card-bg);
-        color: var(--app-text-placeholder);
-        font-size: 12px;
-      }
-
-      @media (max-width: 1200px) {
-        .topbar__tag,
-        .topbar__user {
-          display: none;
-        }
-      }
-
-      @media (max-width: 1024px) {
-        .sidebar {
-          position: fixed;
-          top: 0;
-          bottom: 0;
-          left: 0;
-          z-index: 1001;
-          transform: translateX(-100%);
-          transition: transform 0.2s ease;
-        }
-
-        .sidebar--open {
-          transform: translateX(0);
-          box-shadow: 0 0 24px rgb(0 0 0 / 30%);
-        }
-
-        .sidebar-mask {
-          position: fixed;
-          inset: 0;
-          z-index: 1000;
-          display: block;
-          background: rgb(0 0 0 / 45%);
-        }
-
-        .menu-toggle {
-          display: inline-flex;
-          align-items: center;
-        }
-      }
-
-      @media (max-width: 768px) {
-        .theme-select,
-        .topbar__compact {
-          display: none;
-        }
-
-        .topbar {
-          padding: 0 12px;
-        }
-
-        .content {
-          padding: 12px;
-        }
-
-        .app-footer {
-          gap: 6px;
-          font-size: 11px;
-        }
-      }
-    `,
-  ],
 })
 export class AdminLayoutComponent {
   private readonly auth = inject(AuthService);
@@ -510,7 +566,10 @@ export class AdminLayoutComponent {
   private readonly tabsService = inject(TabsService);
   private readonly theme = inject(ThemeService);
   private readonly reuse = inject(RouteReuseStrategy) as TabsReuseStrategy;
+  private readonly mobileQuery = window.matchMedia(MOBILE_QUERY);
+  private flyoutTimer: ReturnType<typeof setTimeout> | null = null;
 
+  readonly title = APP_TITLE;
   readonly menus = computed(() => visibleMenus(this.auth.menus()));
   readonly user = this.auth.user;
   readonly tabs = this.tabsService.tabs;
@@ -519,9 +578,47 @@ export class AdminLayoutComponent {
   readonly compact = this.theme.compact;
   readonly brand = this.theme.brand;
   readonly brandOptions = this.theme.brandOptions;
-  readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
+  readonly darkLabel: [string, string] = ['☾', '☀'];
+
+  readonly isMobile = signal(this.mobileQuery.matches);
   readonly mobileOpen = signal(false);
+  readonly collapsed = signal(readCollapsed());
+  readonly settingVisible = signal(false);
+  readonly logoutVisible = signal(false);
+  readonly isFullscreen = signal(false);
+  readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
+  readonly flyout = signal<FlyoutState | null>(null);
+  readonly tagsWrap = viewChild<ElementRef<HTMLElement>>('tagsWrap');
+
+  /** 侧栏是否处于折叠态（移动端抽屉展开时始终为展开样式）。 */
+  readonly collapsedMenu = computed(() => !this.isMobile() && this.collapsed());
+  /** 导航是否处于展开/可见状态，用于折叠按钮图标与 aria-expanded。 */
+  readonly sidebarOpen = computed(() =>
+    this.isMobile() ? this.mobileOpen() : !this.collapsed(),
+  );
+
   readonly avatarText = computed(() => this.user()?.nickname?.slice(0, 1) ?? 'U');
+  readonly avatarUrl = computed(() => this.user()?.avatar ?? '');
+
+  readonly userOptions: DropdownOption[] = [
+    { content: '文档', value: 'doc' },
+    { content: '退出登录', value: 'logout', divider: true },
+  ];
+
+  readonly tagMenuOptions = computed<DropdownOption[]>(() => {
+    const path = this.activePath();
+    const tabs = this.tabs();
+    const active = tabs.find((tab) => tab.path === path);
+    const hasOtherClosable = tabs.some((tab) => tab.closable && tab.path !== path);
+    const hasClosable = tabs.some((tab) => tab.closable);
+    return [
+      { content: '刷新', value: 'refresh' },
+      { content: '关闭当前', value: 'close-current', disabled: !active?.closable },
+      { content: '关闭其它', value: 'close-others', disabled: !hasOtherClosable, divider: true },
+      { content: '关闭全部', value: 'close-all', disabled: !hasClosable },
+    ];
+  });
+
   /** 当前页面在后端菜单树中的完整路径，作为顶栏面包屑。 */
   readonly breadcrumbs = computed(() => {
     const path = this.activePath();
@@ -544,6 +641,24 @@ export class AdminLayoutComponent {
   });
 
   constructor() {
+    const onMediaChange = (event: MediaQueryListEvent) => {
+      this.isMobile.set(event.matches);
+      if (!event.matches) this.mobileOpen.set(false);
+      this.flyout.set(null);
+    };
+    this.mobileQuery.addEventListener('change', onMediaChange);
+
+    const onFullscreenChange = () => {
+      this.isFullscreen.set(!!document.fullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+
+    this.destroyRef.onDestroy(() => {
+      this.mobileQuery.removeEventListener('change', onMediaChange);
+      document.removeEventListener('fullscreenchange', onFullscreenChange);
+      this.clearFlyoutTimer();
+    });
+
     this.router.events
       .pipe(
         filter((event) => event instanceof NavigationEnd),
@@ -551,6 +666,10 @@ export class AdminLayoutComponent {
       )
       .subscribe((event) => {
         const path = this.normalizeUrl((event as NavigationEnd).urlAfterRedirects);
+        // 刷新页签时经过的空页面，不登记页签也不改变激活态。
+        if (path === '/__refresh') return;
+        this.mobileOpen.set(false);
+        this.flyout.set(null);
         this.tabsService.open(path, this.currentTitle());
       });
 
@@ -576,6 +695,47 @@ export class AdminLayoutComponent {
         return next;
       });
     });
+
+    // 当前页签滚动到可视区域内，与参考实现一致取最近位移。
+    afterRenderEffect(() => {
+      this.activePath();
+      this.tabs();
+      const wrap = this.tagsWrap()?.nativeElement;
+      const active = wrap?.querySelector<HTMLElement>('.tags-view__item--active');
+      if (!wrap || !active) return;
+      const wrapRect = wrap.getBoundingClientRect();
+      const itemRect = active.getBoundingClientRect();
+      const offset =
+        itemRect.left < wrapRect.left
+          ? itemRect.left - wrapRect.left
+          : itemRect.right > wrapRect.right
+            ? itemRect.right - wrapRect.right
+            : 0;
+      if (offset) wrap.scrollBy({ left: offset, behavior: 'smooth' });
+    });
+  }
+
+  hasChildren(item: MenuNode): boolean {
+    return !!item.children?.length;
+  }
+
+  itemPaddingLeft(level: number): number {
+    return 20 + level * 20;
+  }
+
+  /** 后端图标可能是 Element Plus / FontAwesome 名称，未收录时退回 TDesign 通用图标。 */
+  iconName(icon?: string): string | null {
+    return resolveMenuIcon(icon);
+  }
+
+  isDescendantActive(item: MenuNode): boolean {
+    const target = this.activePath();
+    const walk = (nodes: MenuNode[]): boolean =>
+      nodes.some(
+        (node) =>
+          node.path === target || (node.children?.length ? walk(node.children) : false),
+      );
+    return walk(item.children ?? []);
   }
 
   toggleExpand(id: number): void {
@@ -587,32 +747,122 @@ export class AdminLayoutComponent {
     });
   }
 
+  onMenuTitleClick(item: MenuNode): void {
+    if (this.collapsedMenu()) {
+      const target = this.firstLeafPath(item);
+      if (target) this.navigate(target);
+      return;
+    }
+    this.toggleExpand(item.id);
+  }
+
   /** 目录节点只负责展开，只有在路由表里注册过的页面才导航。 */
   navigate(path: string): void {
     this.mobileOpen.set(false);
+    this.flyout.set(null);
     const routePath = path.replace(/^\/+/, '');
     const layoutRoute = this.router.config.find((route) => route.path === '');
     const exists = layoutRoute?.children?.some((route) => route.path === routePath);
     if (!exists) return;
+    if (this.normalizeUrl(this.router.url) === path) return;
     void this.router.navigateByUrl(path);
   }
 
-  /** 后端图标可能是 Element Plus 名称，未收录时退回 TDesign 通用图标。 */
-  iconName(icon?: string): string {
-    return icon && TD_ICON_NAMES.includes(icon) ? icon : 'menu';
+  toggleSidebar(): void {
+    if (this.isMobile()) {
+      this.mobileOpen.update((open) => !open);
+      return;
+    }
+    this.flyout.set(null);
+    this.collapsed.update((value) => {
+      const next = !value;
+      try {
+        localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+      } catch {
+        // 隐私模式下 localStorage 不可用时忽略
+      }
+      return next;
+    });
   }
 
-  toggleDark(): void {
-    this.theme.toggleDark();
+  openFlyout(item: MenuNode, event: MouseEvent): void {
+    if (!this.collapsedMenu()) return;
+    this.clearFlyoutTimer();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const estimatedHeight = Math.min(320, this.countLeaves(item.children ?? []) * 46 + 16);
+    const maxTop = Math.max(8, window.innerHeight - estimatedHeight - 8);
+    this.flyout.set({
+      menu: item,
+      top: Math.min(rect.top, maxTop),
+      left: rect.right + 4,
+    });
   }
 
-  toggleCompact(): void {
-    this.theme.toggleCompact();
+  keepFlyout(): void {
+    this.clearFlyoutTimer();
   }
 
-  setBrand(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    if (typeof single === 'string') this.theme.setBrand(single);
+  scheduleCloseFlyout(): void {
+    if (!this.flyout()) return;
+    this.clearFlyoutTimer();
+    this.flyoutTimer = setTimeout(() => this.flyout.set(null), 120);
+  }
+
+  onUserAction(event: DropdownClickEvent): void {
+    const value = event.item.value;
+    if (value === 'doc') {
+      window.open('https://doc.iocoder.cn/');
+      return;
+    }
+    if (value === 'logout') {
+      this.logoutVisible.set(true);
+    }
+  }
+
+  onTagMenu(event: DropdownClickEvent): void {
+    switch (event.item.value) {
+      case 'refresh':
+        this.refreshActive();
+        break;
+      case 'close-current':
+        this.closeCurrentTab();
+        break;
+      case 'close-others':
+        this.tabsService
+          .closeOthers(this.activePath())
+          .forEach((path) => this.reuse.remove(path));
+        break;
+      case 'close-all':
+        this.closeAllTabs();
+        break;
+    }
+  }
+
+  onTagAuxClick(event: MouseEvent, tab: TabItem): void {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    this.closeTab(event, tab.path);
+  }
+
+  onDarkChange(value: SwitchValue): void {
+    if (typeof value === 'boolean') this.theme.setDark(value);
+  }
+
+  onCompactChange(value: SwitchValue): void {
+    if (typeof value === 'boolean') this.theme.setCompact(value);
+  }
+
+  setBrand(color: string): void {
+    this.theme.setBrand(color);
+  }
+
+  async toggleFullscreen(): Promise<void> {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      // 浏览器拒绝全屏请求时忽略
+    }
   }
 
   selectTab(path: string): void {
@@ -620,17 +870,76 @@ export class AdminLayoutComponent {
     void this.router.navigateByUrl(path);
   }
 
-  closeTab(path: string, event: MouseEvent): void {
+  closeTab(event: MouseEvent | KeyboardEvent, path: string): void {
     event.stopPropagation();
     const next = this.tabsService.close(path);
+    if (next === null) return;
     this.reuse.remove(path);
-    if (next) void this.router.navigateByUrl(next);
+    void this.router.navigateByUrl(next);
   }
 
-  async logout(): Promise<void> {
+  private closeCurrentTab(): void {
+    const path = this.activePath();
+    const next = this.tabsService.close(path);
+    if (next === null) return;
+    this.reuse.remove(path);
+    void this.router.navigateByUrl(next);
+  }
+
+  private closeAllTabs(): void {
+    const current = this.activePath();
+    const removed = this.tabsService.closeAll();
+    if (!removed.length) return;
+    removed.forEach((path) => this.reuse.remove(path));
+    if (current !== HOME_PATH) void this.router.navigateByUrl(HOME_PATH);
+  }
+
+  /** 销毁当前页面实例并重新进入，实现与原版刷新页签相同的无感刷新。 */
+  refreshActive(): void {
+    const path = this.activePath();
+    if (!path) return;
+    this.reuse.remove(path);
+    this.reuse.skipNextStore(path);
+    void this.router
+      .navigateByUrl('/__refresh', { skipLocationChange: true })
+      .then(() => this.router.navigateByUrl(path));
+  }
+
+  scrollTags(delta: number): void {
+    const wrap = this.tagsWrap()?.nativeElement;
+    wrap?.scrollBy({ left: delta, behavior: 'smooth' });
+  }
+
+  async confirmLogout(): Promise<void> {
+    this.logoutVisible.set(false);
+    this.flyout.set(null);
     this.reuse.clear();
     this.tabsService.reset();
     await this.auth.logout();
+  }
+
+  private firstLeafPath(node: MenuNode): string | null {
+    if (!node.children?.length) return node.path || null;
+    for (const child of node.children) {
+      const path = this.firstLeafPath(child);
+      if (path) return path;
+    }
+    return null;
+  }
+
+  private countLeaves(nodes: MenuNode[]): number {
+    return nodes.reduce(
+      (total, node) =>
+        total + (node.children?.length ? this.countLeaves(node.children) : 1),
+      0,
+    );
+  }
+
+  private clearFlyoutTimer(): void {
+    if (this.flyoutTimer) {
+      clearTimeout(this.flyoutTimer);
+      this.flyoutTimer = null;
+    }
   }
 
   /** 取当前激活路由的 data.title 作为页签标题。 */

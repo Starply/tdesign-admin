@@ -44,8 +44,9 @@ export abstract class CrudPage<
   /** 只读页面标记：为 true 时忽略写操作，由 ReadOnlyPage 统一开启。 */
   protected readonly readOnly: boolean = false;
 
-  /** t-table 固定高度，填充内容区剩余空间。 */
-  readonly tableHeight = 'calc(100vh - 420px)';
+  /** t-table 固定高度，填充内容区剩余空间（跟随布局壳层高度变量）。 */
+  readonly tableHeight =
+    'calc(100vh - var(--top-tool-height) - var(--tags-view-height) - var(--app-footer-height) - var(--app-content-padding) - var(--app-content-padding) - 226px)';
 
   readonly rows = signal<T[]>([]);
   readonly total = signal(0);
