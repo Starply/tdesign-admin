@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -16,26 +9,20 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
+import { CrudPage } from '../../../core/crud-page';
 import {
   ApiResult,
   Demo03CourseRow,
   Demo03GradeRow,
   Demo03StudentRow,
-  PageResult,
 } from '../../../core/models';
 
 interface Demo03Form {
@@ -98,7 +85,7 @@ const EMPTY_GRADE: Demo03GradeRow = { name: '', teacher: '' };
             clearable
             [options]="sexOptions"
             [value]="querySex()"
-            (valueChange)="onQuerySexChange($event)"
+            (valueChange)="querySex.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -109,7 +96,7 @@ const EMPTY_GRADE: Demo03GradeRow = { name: '', teacher: '' };
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -158,7 +145,7 @@ const EMPTY_GRADE: Demo03GradeRow = { name: '', teacher: '' };
           <t-select
             [options]="sexOptions"
             [value]="form().sex"
-            (valueChange)="onFormSexChange($event)"
+            (valueChange)="patchForm('sex', asNumber($event) ?? 1)"
           />
         </t-form-item>
         <t-form-item label="生日" name="birthday">
@@ -239,7 +226,7 @@ const EMPTY_GRADE: Demo03GradeRow = { name: '', teacher: '' };
       .section {
         margin-top: 16px;
         padding-top: 16px;
-        border-top: 1px solid #f0f0f0;
+        border-top: 1px solid var(--app-card-border);
       }
 
       .section__header {
@@ -264,30 +251,27 @@ const EMPTY_GRADE: Demo03GradeRow = { name: '', teacher: '' };
     `,
   ],
 })
-export class InfraDemo03ListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
+export class InfraDemo03ListComponent extends CrudPage<Demo03StudentRow, Demo03Form> {
   private readonly route = inject(ActivatedRoute);
-  private readonly message = inject(TMessageService);
 
-  readonly variant = signal<'normal' | 'inner'>('normal');
-  readonly base = signal('/admin-api/infra/demo03-student-normal');
-  readonly title = signal('主子表（标准）');
+  readonly variant = signal<'normal' | 'inner'>(
+    String(this.route.snapshot.data['component'] ?? '').includes('inner') ? 'inner' : 'normal',
+  );
+  readonly base = signal(
+    this.variant() === 'inner'
+      ? '/admin-api/infra/demo03-student-inner'
+      : '/admin-api/infra/demo03-student-normal',
+  );
+  readonly title = signal(
+    this.variant() === 'inner' ? '主子表（内嵌）' : '主子表（标准）',
+  );
 
-  readonly rows = signal<Demo03StudentRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+  protected readonly pageUrl = `${this.base()}/page`;
+  protected override readonly entityName = '学生';
 
   readonly queryName = signal('');
   readonly querySex = signal<number | null>(null);
 
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<Demo03StudentRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<Demo03Form>({ ...EMPTY_FORM });
   readonly courses = signal<Demo03CourseRow[]>([]);
   readonly grade = signal<Demo03GradeRow>({ ...EMPTY_GRADE });
 
@@ -295,13 +279,6 @@ export class InfraDemo03ListComponent implements OnInit {
     { label: '男', value: 1 },
     { label: '女', value: 2 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'id', title: '编号', width: 80 },
@@ -313,69 +290,102 @@ export class InfraDemo03ListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 130, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    const componentKey = String(this.route.snapshot.data['component'] ?? '');
-    const isInner = componentKey.includes('inner');
-    this.variant.set(isInner ? 'inner' : 'normal');
-    this.base.set(
-      isInner ? '/admin-api/infra/demo03-student-inner' : '/admin-api/infra/demo03-student-normal',
-    );
-    this.title.set(isInner ? '主子表（内嵌）' : '主子表（标准）');
-    void this.load();
+  override emptyForm(): Demo03Form {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<Demo03StudentRow>>>(`${this.base()}/page`, {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            name: this.queryName().trim(),
-            ...(this.querySex() == null ? {} : { sex: this.querySex()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载学生列表失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      sex: this.querySex(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  toForm(row: Demo03StudentRow): Demo03Form {
+    return {
+      name: row.name ?? '',
+      sex: row.sex ?? 1,
+      birthday: this.toDateText(row.birthday),
+      description: row.description ?? '',
+    };
   }
 
-  reset(): void {
+  protected override toPayload(form: Demo03Form): Record<string, unknown> {
+    const grade = this.grade();
+    return {
+      name: form.name.trim(),
+      sex: form.sex,
+      birthday: this.toTimestamp(form.birthday),
+      description: form.description,
+      demo03Courses: this.courses()
+        .filter((course) => course.name?.trim())
+        .map((course) => ({
+          ...(course.id == null ? {} : { id: course.id }),
+          name: course.name.trim(),
+          score: course.score ?? 0,
+        })),
+      demo03Grade:
+        grade.name?.trim() || grade.teacher?.trim()
+          ? {
+              ...(grade.id == null ? {} : { id: grade.id }),
+              name: grade.name?.trim() ?? '',
+              teacher: grade.teacher?.trim() ?? '',
+            }
+          : null,
+    };
+  }
+
+  protected override validateForm(form: Demo03Form): string | null {
+    return form.name.trim() ? null : '姓名不能为空';
+  }
+
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.querySex.set(null);
-    this.pageNo.set(1);
-    void this.load();
+  }
+
+  protected override async fetchDetail(row: Demo03StudentRow): Promise<Demo03StudentRow> {
+    return row;
+  }
+
+  override openCreate(): void {
+    this.courses.set([]);
+    this.grade.set({ ...EMPTY_GRADE });
+    super.openCreate();
+  }
+
+  override async edit(row: Demo03StudentRow): Promise<void> {
+    this.courses.set([]);
+    this.grade.set({ ...EMPTY_GRADE });
+    await super.edit(row);
+    await this.loadDetail(row.id);
+  }
+
+  async loadDetail(studentId: number): Promise<void> {
+    try {
+      const [courses, grade] = await Promise.all([
+        firstValueFrom(
+          this.http.get<ApiResult<Demo03CourseRow[]>>(
+            `${this.base()}/demo03-course/list-by-student-id`,
+            { params: { studentId } },
+          ),
+        ),
+        firstValueFrom(
+          this.http.get<ApiResult<Demo03GradeRow>>(
+            `${this.base()}/demo03-grade/get-by-student-id`,
+            { params: { studentId } },
+          ),
+        ),
+      ]);
+      if (courses.code === 0) this.courses.set(courses.data ?? []);
+      if (grade.code === 0 && grade.data) this.grade.set(grade.data);
+    } catch (error) {
+      this.message.error(this.errorText(error, '加载子表数据失败'));
+    }
   }
 
   sexLabel(sex?: number): string {
     return this.sexOptions.find((item) => item.value === sex)?.label ?? '-';
-  }
-
-  onQuerySexChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.querySex.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onFormSexChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('sex', single == null || single === '' ? 1 : Number(single));
-  }
-
-  patchForm<K extends keyof Demo03Form>(key: K, value: Demo03Form[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
   }
 
   patchCourse(index: number, key: 'name' | 'score', value: string): void {
@@ -400,130 +410,6 @@ export class InfraDemo03ListComponent implements OnInit {
     this.grade.update((current) => ({ ...current, [key]: value }));
   }
 
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.courses.set([]);
-    this.grade.set({ ...EMPTY_GRADE });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: Demo03StudentRow): Promise<void> {
-    this.editingId.set(row.id);
-    this.form.set({
-      name: row.name ?? '',
-      sex: row.sex ?? 1,
-      birthday: this.toDateText(row.birthday),
-      description: row.description ?? '',
-    });
-    this.courses.set([]);
-    this.grade.set({ ...EMPTY_GRADE });
-    this.dialogVisible.set(true);
-    await this.loadDetail(row.id);
-  }
-
-  async loadDetail(studentId: number): Promise<void> {
-    try {
-      const [courses, grade] = await Promise.all([
-        firstValueFrom(
-          this.http.get<ApiResult<Demo03CourseRow[]>>(
-            `${this.base()}/demo03-course/list-by-student-id`,
-            { params: { studentId } },
-          ),
-        ),
-        firstValueFrom(
-          this.http.get<ApiResult<Demo03GradeRow>>(
-            `${this.base()}/demo03-grade/get-by-student-id`,
-            { params: { studentId } },
-          ),
-        ),
-      ]);
-      if (courses.code === 0) this.courses.set(courses.data ?? []);
-      if (grade.code === 0 && grade.data) this.grade.set(grade.data);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载子表数据失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('姓名不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const grade = this.grade();
-      const payload = {
-        name: form.name.trim(),
-        sex: form.sex,
-        birthday: this.toTimestamp(form.birthday),
-        description: form.description,
-        demo03Courses: this.courses()
-          .filter((course) => course.name?.trim())
-          .map((course) => ({
-            ...(course.id == null ? {} : { id: course.id }),
-            name: course.name.trim(),
-            score: course.score ?? 0,
-          })),
-        demo03Grade:
-          grade.name?.trim() || grade.teacher?.trim()
-            ? {
-                ...(grade.id == null ? {} : { id: grade.id }),
-                name: grade.name?.trim() ?? '',
-                teacher: grade.teacher?.trim() ?? '',
-              }
-            : null,
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>(`${this.base()}/update`, payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>(`${this.base()}/create`, payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '学生已更新' : '学生已创建');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存学生失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: Demo03StudentRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>(`${this.base()}/delete`, {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('学生已删除');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除学生失败');
-    }
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
   private toDateText(timestamp?: number): string {
     if (!timestamp) return '';
     const date = new Date(timestamp);
@@ -535,14 +421,5 @@ export class InfraDemo03ListComponent implements OnInit {
     if (!text.trim()) return null;
     const parsed = Date.parse(`${text.trim()}T00:00:00`);
     return Number.isNaN(parsed) ? null : parsed;
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

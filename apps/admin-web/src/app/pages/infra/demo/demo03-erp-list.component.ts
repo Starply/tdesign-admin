@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -15,20 +8,15 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
+import { CrudPage } from '../../../core/crud-page';
 import {
   ApiResult,
   Demo03CourseRow,
@@ -100,7 +88,7 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -131,13 +119,13 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
     </div>
 
     <t-dialog
-      [visible]="studentVisible()"
+      [visible]="dialogVisible()"
       [header]="editingId() ? '编辑学生' : '新增学生'"
       [confirmBtn]="'保存'"
       [confirmLoading]="saving()"
       [width]="680"
-      (visibleChange)="studentVisible.set($event)"
-      (confirm)="saveStudent()"
+      (visibleChange)="dialogVisible.set($event)"
+      (confirm)="save()"
     >
       <t-form [labelWidth]="100">
         <t-form-item label="姓名" name="name">
@@ -151,7 +139,7 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
           <t-select
             [options]="sexOptions"
             [value]="form().sex"
-            (valueChange)="onFormSexChange($event)"
+            (valueChange)="patchForm('sex', asNumber($event) ?? 1)"
           />
         </t-form-item>
         <t-form-item label="生日" name="birthday">
@@ -261,23 +249,11 @@ const STUDENT_BASE = '/admin-api/infra/demo03-student-erp';
     `,
   ],
 })
-export class InfraDemo03ErpListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class InfraDemo03ErpListComponent extends CrudPage<Demo03StudentRow, StudentForm> {
+  protected readonly pageUrl = `${STUDENT_BASE}/page`;
+  protected override readonly entityName = '学生';
 
-  readonly rows = signal<Demo03StudentRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
   readonly queryName = signal('');
-
-  readonly form = signal<StudentForm>({ ...EMPTY_STUDENT });
-  readonly editingId = signal<number | null>(null);
-  readonly studentVisible = signal(false);
-  readonly saving = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly pendingDelete = signal<Demo03StudentRow | null>(null);
 
   readonly currentStudent = signal<Demo03StudentRow | null>(null);
   readonly courses = signal<Demo03CourseRow[]>([]);
@@ -295,13 +271,6 @@ export class InfraDemo03ErpListComponent implements OnInit {
     { label: '男', value: 1 },
     { label: '女', value: 2 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'id', title: '编号', width: 80 },
@@ -327,112 +296,42 @@ export class InfraDemo03ErpListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 100 },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): StudentForm {
+    return { ...EMPTY_STUDENT };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<Demo03StudentRow>>>(`${STUDENT_BASE}/page`, {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            name: this.queryName().trim(),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.pagination.set({
-        current: this.pageNo(),
-        pageSize: this.pageSize(),
-        total: this.total(),
-        showJumper: true,
-      });
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载学生列表失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return { name: this.queryName().trim() };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
-    this.queryName.set('');
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  patchForm<K extends keyof StudentForm>(key: K, value: StudentForm[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
-  }
-
-  onFormSexChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('sex', single == null || single === '' ? 1 : Number(single));
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_STUDENT });
-    this.studentVisible.set(true);
-  }
-
-  edit(row: Demo03StudentRow): void {
-    this.editingId.set(row.id);
-    this.form.set({
+  toForm(row: Demo03StudentRow): StudentForm {
+    return {
       name: row.name ?? '',
       sex: row.sex ?? 1,
       birthday: this.toDateText(row.birthday),
       description: row.description ?? '',
-    });
-    this.studentVisible.set(true);
+    };
   }
 
-  async saveStudent(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('姓名不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        sex: form.sex,
-        birthday: this.toTimestamp(form.birthday),
-        description: form.description,
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>(`${STUDENT_BASE}/update`, payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>(`${STUDENT_BASE}/create`, payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '学生已更新' : '学生已创建');
-      this.studentVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存学生失败');
-    } finally {
-      this.saving.set(false);
-    }
+  protected override toPayload(form: StudentForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      sex: form.sex,
+      birthday: this.toTimestamp(form.birthday),
+      description: form.description,
+    };
+  }
+
+  protected override validateForm(form: StudentForm): string | null {
+    return form.name.trim() ? null : '姓名不能为空';
+  }
+
+  protected override resetQuery(): void {
+    this.queryName.set('');
+  }
+
+  protected override async fetchDetail(row: Demo03StudentRow): Promise<Demo03StudentRow> {
+    return row;
   }
 
   async openCourse(row: Demo03StudentRow): Promise<void> {
@@ -453,7 +352,7 @@ export class InfraDemo03ErpListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
       this.courses.set(result.data.list ?? []);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载课程失败');
+      this.message.error(this.errorText(error, '加载课程失败'));
     } finally {
       this.courseLoading.set(false);
     }
@@ -479,7 +378,7 @@ export class InfraDemo03ErpListComponent implements OnInit {
       this.newCourseScore.set('');
       await this.loadCourses(student.id);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '新增课程失败');
+      this.message.error(this.errorText(error, '新增课程失败'));
     }
   }
 
@@ -495,7 +394,7 @@ export class InfraDemo03ErpListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
       await this.loadCourses(student.id);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除课程失败');
+      this.message.error(this.errorText(error, '删除课程失败'));
     }
   }
 
@@ -517,7 +416,7 @@ export class InfraDemo03ErpListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
       this.grades.set(result.data.list ?? []);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载成绩失败');
+      this.message.error(this.errorText(error, '加载成绩失败'));
     } finally {
       this.gradeLoading.set(false);
     }
@@ -543,7 +442,7 @@ export class InfraDemo03ErpListComponent implements OnInit {
       this.newGradeTeacher.set('');
       await this.loadGrades(student.id);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '新增成绩失败');
+      this.message.error(this.errorText(error, '新增成绩失败'));
     }
   }
 
@@ -559,31 +458,7 @@ export class InfraDemo03ErpListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
       await this.loadGrades(student.id);
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除成绩失败');
-    }
-  }
-
-  askDelete(row: Demo03StudentRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>(`${STUDENT_BASE}/delete`, {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('学生已删除');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除学生失败');
+      this.message.error(this.errorText(error, '删除成绩失败'));
     }
   }
 

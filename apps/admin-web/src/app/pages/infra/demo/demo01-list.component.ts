@@ -1,35 +1,22 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
   TTextarea,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, Demo01ContactRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { Demo01ContactRow } from '../../../core/models';
 
 interface Demo01Form {
   name: string;
@@ -91,7 +78,7 @@ const EMPTY_FORM: Demo01Form = {
             clearable
             [options]="sexOptions"
             [value]="querySex()"
-            (valueChange)="onQuerySexChange($event)"
+            (valueChange)="querySex.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -102,7 +89,7 @@ const EMPTY_FORM: Demo01Form = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -161,7 +148,7 @@ const EMPTY_FORM: Demo01Form = {
           <t-select
             [options]="sexOptions"
             [value]="form().sex"
-            (valueChange)="onFormSexChange($event)"
+            (valueChange)="patchForm('sex', asNumber($event) ?? 1)"
           />
         </t-form-item>
         <t-form-item label="生日" name="birthday">
@@ -222,37 +209,17 @@ const EMPTY_FORM: Demo01Form = {
     `,
   ],
 })
-export class InfraDemo01ListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<Demo01ContactRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class InfraDemo01ListComponent extends CrudPage<Demo01ContactRow, Demo01Form> {
+  protected readonly pageUrl = '/admin-api/infra/demo01-contact/page';
+  protected readonly entityName = '联系人';
 
   readonly queryName = signal('');
   readonly querySex = signal<number | null>(null);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<Demo01ContactRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<Demo01Form>({ ...EMPTY_FORM });
 
   readonly sexOptions = [
     { label: '男', value: 1 },
     { label: '女', value: 2 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'id', title: '编号', width: 80 },
@@ -265,147 +232,48 @@ export class InfraDemo01ListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 130, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): Demo01Form {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<Demo01ContactRow>>>(
-          '/admin-api/infra/demo01-contact/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              name: this.queryName().trim(),
-              ...(this.querySex() == null ? {} : { sex: this.querySex()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载示例数据失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      sex: this.querySex(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
-    this.queryName.set('');
-    this.querySex.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  sexLabel(sex?: number): string {
-    return this.sexOptions.find((item) => item.value === sex)?.label ?? '-';
-  }
-
-  onQuerySexChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.querySex.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onFormSexChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('sex', single == null || single === '' ? 1 : Number(single));
-  }
-
-  patchForm<K extends keyof Demo01Form>(key: K, value: Demo01Form[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  edit(row: Demo01ContactRow): void {
-    this.editingId.set(row.id);
-    this.form.set({
+  toForm(row: Demo01ContactRow): Demo01Form {
+    return {
       name: row.name ?? '',
       sex: row.sex ?? 1,
       birthday: this.toDateText(row.birthday),
       description: row.description ?? '',
       avatar: row.avatar ?? '',
-    });
-    this.dialogVisible.set(true);
+    };
   }
 
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('姓名不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        sex: form.sex,
-        birthday: this.toTimestamp(form.birthday),
-        description: form.description,
-        avatar: form.avatar.trim(),
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>('/admin-api/infra/demo01-contact/update', payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>('/admin-api/infra/demo01-contact/create', payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '联系人已更新' : '联系人已创建');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存联系人失败');
-    } finally {
-      this.saving.set(false);
-    }
+  protected override toPayload(form: Demo01Form): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      sex: form.sex,
+      birthday: this.toTimestamp(form.birthday),
+      description: form.description,
+      avatar: form.avatar.trim(),
+    };
   }
 
-  askDelete(row: Demo01ContactRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
+  protected override validateForm(form: Demo01Form): string | null {
+    return form.name.trim() ? null : '姓名不能为空';
   }
 
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/demo01-contact/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('联系人已删除');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除联系人失败');
-    }
+  protected override resetQuery(): void {
+    this.queryName.set('');
+    this.querySex.set(null);
   }
 
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
+  sexLabel(sex?: number): string {
+    return this.sexOptions.find((item) => item.value === sex)?.label ?? '-';
   }
 
   private toDateText(timestamp?: number): string {
@@ -419,14 +287,5 @@ export class InfraDemo01ListComponent implements OnInit {
     if (!text.trim()) return null;
     const parsed = Date.parse(`${text.trim()}T00:00:00`);
     return Number.isNaN(parsed) ? null : parsed;
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

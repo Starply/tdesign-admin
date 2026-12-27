@@ -2,12 +2,9 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  inject,
-  OnInit,
   signal,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -16,19 +13,13 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-  TableTreeConfig,
-} from '@tdesign-ng/components';
+import type { TableColumn, TableTreeConfig } from '@tdesign-ng/components';
 
+import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, Demo02CategoryRow } from '../../../core/models';
 import { buildTree } from '../../../core/tree.util';
 
@@ -84,7 +75,7 @@ const EMPTY_FORM: Demo02Form = { name: '', parentId: 0 };
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -120,7 +111,7 @@ const EMPTY_FORM: Demo02Form = { name: '', parentId: 0 };
           <t-select
             [options]="parentOptions()"
             [value]="form().parentId"
-            (valueChange)="onParentChange($event)"
+            (valueChange)="patchForm('parentId', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="分类名称" name="name">
@@ -145,22 +136,16 @@ const EMPTY_FORM: Demo02Form = { name: '', parentId: 0 };
     </t-dialog>
   `,
 })
-export class InfraDemo02ListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
+export class InfraDemo02ListComponent extends CrudPage<Demo02CategoryRow, Demo02Form> {
+  /**
+   * 后端只提供 /list（无 /page），前端一次性拉取后按关键字过滤并组装树。
+   * 因此 pageUrl 仅作占位，增删改 URL 通过 getter 覆盖。
+   */
+  protected readonly pageUrl = '/admin-api/infra/demo02-category/list';
+  protected readonly entityName = '分类';
 
   readonly allRows = signal<Demo02CategoryRow[]>([]);
-  readonly loading = signal(false);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(50);
   readonly queryName = signal('');
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<Demo02CategoryRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<Demo02Form>({ ...EMPTY_FORM });
 
   readonly treeConfig: TableTreeConfig = { childrenKey: 'children' };
 
@@ -169,10 +154,6 @@ export class InfraDemo02ListComponent implements OnInit {
     if (!keyword) return this.allRows();
     return this.allRows().filter((row) => row.name?.toLowerCase().includes(keyword));
   });
-
-  readonly total = computed(() => this.filteredRows().length);
-
-  readonly rows = computed(() => buildTree(this.filteredRows()));
 
   /** 上级分类选项：根节点 + 全部分类（编辑时排除自身与后代）。 */
   readonly parentOptions = computed(() => {
@@ -204,13 +185,6 @@ export class InfraDemo02ListComponent implements OnInit {
     ];
   });
 
-  readonly pagination = computed(() => ({
-    current: 1,
-    pageSize: this.pageSize(),
-    total: this.total(),
-    showJumper: false,
-  }));
-
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '分类名称', width: 300 },
     { colKey: 'id', title: '编号', width: 100 },
@@ -219,113 +193,97 @@ export class InfraDemo02ListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 240, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override get createUrl(): string {
+    return '/admin-api/infra/demo02-category/create';
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<Demo02CategoryRow[]>>('/admin-api/infra/demo02-category/list', {
-          params: { name: '' },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.allRows.set(result.data ?? []);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载分类失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override get updateUrl(): string {
+    return '/admin-api/infra/demo02-category/update';
   }
 
-  search(): void {
-    this.pageNo.set(1);
+  protected override get deleteUrl(): string {
+    return '/admin-api/infra/demo02-category/delete';
   }
 
-  reset(): void {
+  override emptyForm(): Demo02Form {
+    return { ...EMPTY_FORM };
+  }
+
+  protected override queryParams() {
+    return {};
+  }
+
+  toForm(row: Demo02CategoryRow): Demo02Form {
+    return { name: row.name ?? '', parentId: row.parentId ?? 0 };
+  }
+
+  protected override toPayload(form: Demo02Form): Record<string, unknown> {
+    return { name: form.name.trim(), parentId: form.parentId };
+  }
+
+  protected override validateForm(form: Demo02Form): string | null {
+    return form.name.trim() ? null : '分类名称不能为空';
+  }
+
+  protected override resetQuery(): void {
     this.queryName.set('');
   }
 
-  onParentChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('parentId', single == null || single === '' ? 0 : Number(single));
+  protected override async fetchDetail(row: Demo02CategoryRow): Promise<Demo02CategoryRow> {
+    return row;
   }
 
-  patchForm<K extends keyof Demo02Form>(key: K, value: Demo02Form[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
-  }
-
-  openCreate(parent?: Demo02CategoryRow): void {
+  override openCreate(parent?: Demo02CategoryRow): void {
     this.editingId.set(null);
     this.form.set({ name: '', parentId: parent?.id ?? 0 });
     this.dialogVisible.set(true);
   }
 
-  edit(row: Demo02CategoryRow): void {
-    this.editingId.set(row.id);
-    this.form.set({ name: row.name ?? '', parentId: row.parentId ?? 0 });
-    this.dialogVisible.set(true);
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('分类名称不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        parentId: form.parentId,
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>('/admin-api/infra/demo02-category/update', payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>('/admin-api/infra/demo02-category/create', payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '分类已更新' : '分类已创建');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存分类失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: Demo02CategoryRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
+  override async load(): Promise<void> {
+    this.loading.set(true);
     try {
       const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/demo02-category/delete', {
-          params: { id: row.id },
-        }),
+        this.http.get<ApiResult<Demo02CategoryRow[]>>(
+          '/admin-api/infra/demo02-category/list',
+          { params: { name: '' } },
+        ),
       );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('分类已删除');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
+      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
+      this.allRows.set(result.data ?? []);
+      this.refreshRows();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除分类失败');
+      this.message.error(this.errorText(error, '加载分类失败'));
+    } finally {
+      this.loading.set(false);
     }
   }
 
-  onPageChange(event: TablePageChangeEvent): void {
+  override search(): void {
+    this.pageNo.set(1);
+    this.refreshRows();
+  }
+
+  override reset(): void {
+    this.resetQuery();
+    this.pageNo.set(1);
+    this.refreshRows();
+  }
+
+  override onPageChange(event: { pageInfo: { current: number; pageSize: number } }): void {
     this.pageNo.set(event.pageInfo.current);
     this.pageSize.set(event.pageInfo.pageSize);
+    this.refreshRows();
+  }
+
+  private refreshRows(): void {
+    const list = this.filteredRows();
+    this.rows.set(buildTree(list));
+    this.total.set(list.length);
+    this.pagination.set({
+      current: 1,
+      pageSize: this.pageSize(),
+      total: list.length,
+      showJumper: false,
+    });
   }
 }
