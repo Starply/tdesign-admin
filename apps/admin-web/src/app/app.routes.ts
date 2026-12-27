@@ -88,6 +88,22 @@ export function buildRoutes(menus: MenuNode[]): Routes {
             ),
           data: { title: '字典数据' },
         },
+        // 个人中心：由顶栏用户下拉进入，后端菜单未下发。
+        {
+          path: 'user/profile',
+          loadComponent: () =>
+            import('./pages/profile/profile.component').then((m) => m.ProfileComponent),
+          data: { title: '个人中心' },
+        },
+        // 我的站内信：由顶栏消息入口进入，后端菜单未下发。
+        {
+          path: 'system/notify/my',
+          loadComponent: () =>
+            import('./pages/system/notify/my-notify-list.component').then(
+              (m) => m.MyNotifyListComponent,
+            ),
+          data: { title: '我的站内信' },
+        },
         ...viewRoutes,
         {
           path: '**',

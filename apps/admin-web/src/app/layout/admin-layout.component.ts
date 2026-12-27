@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import {
   NavigationEnd,
   RouteReuseStrategy,
@@ -18,10 +19,11 @@ import {
   RouterLink,
   RouterOutlet,
 } from '@angular/router';
-import { filter } from 'rxjs';
+import { filter, firstValueFrom } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   TAvatar,
+  TBadge,
   TDialog,
   TDivider,
   TDrawer,
@@ -36,7 +38,7 @@ import type {
 import { TIcon, TD_ICON_NAMES } from '@tdesign-ng/icons';
 
 import { AuthService } from '../core/auth.service';
-import { MenuNode } from '../core/models';
+import { ApiResult, MenuNode } from '../core/models';
 import { TabsReuseStrategy } from '../core/tabs-reuse.strategy';
 import { HOME_PATH, TabsService } from '../core/tabs.service';
 import type { TabItem } from '../core/tabs.service';
@@ -141,6 +143,7 @@ interface FlyoutState {
     RouterLink,
     NgTemplateOutlet,
     TAvatar,
+    TBadge,
     TDialog,
     TDivider,
     TDrawer,
@@ -330,6 +333,18 @@ interface FlyoutState {
             </div>
 
             <div class="topbar__right">
+              <button
+                type="button"
+                class="header-action"
+                title="我的站内信"
+                aria-label="我的站内信"
+                (click)="navigate('/system/notify/my')"
+              >
+                <t-badge [count]="unreadCount()" [maxCount]="99" size="small">
+                  <t-icon name="notification" size="18px" />
+                </t-badge>
+              </button>
+
               <button
                 type="button"
                 class="header-action"
@@ -561,6 +576,7 @@ interface FlyoutState {
 })
 export class AdminLayoutComponent {
   private readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly tabsService = inject(TabsService);
@@ -586,6 +602,7 @@ export class AdminLayoutComponent {
   readonly settingVisible = signal(false);
   readonly logoutVisible = signal(false);
   readonly isFullscreen = signal(false);
+  readonly unreadCount = signal(0);
   readonly expanded = signal<ReadonlySet<number>>(new Set<number>());
   readonly flyout = signal<FlyoutState | null>(null);
   readonly tagsWrap = viewChild<ElementRef<HTMLElement>>('tagsWrap');
@@ -601,6 +618,8 @@ export class AdminLayoutComponent {
   readonly avatarUrl = computed(() => this.user()?.avatar ?? '');
 
   readonly userOptions: DropdownOption[] = [
+    { content: '个人中心', value: 'profile' },
+    { content: '我的消息', value: 'my-notify' },
     { content: '文档', value: 'doc' },
     { content: '退出登录', value: 'logout', divider: true },
   ];
@@ -653,11 +672,19 @@ export class AdminLayoutComponent {
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
 
+    const onUnreadChanged = () => void this.loadUnreadCount();
+    window.addEventListener('notify-unread-changed', onUnreadChanged);
+    const unreadTimer = setInterval(() => void this.loadUnreadCount(), 120_000);
+
     this.destroyRef.onDestroy(() => {
       this.mobileQuery.removeEventListener('change', onMediaChange);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      window.removeEventListener('notify-unread-changed', onUnreadChanged);
+      clearInterval(unreadTimer);
       this.clearFlyoutTimer();
     });
+
+    void this.loadUnreadCount();
 
     this.router.events
       .pipe(
@@ -671,6 +698,7 @@ export class AdminLayoutComponent {
         this.mobileOpen.set(false);
         this.flyout.set(null);
         this.tabsService.open(path, this.currentTitle());
+        void this.loadUnreadCount();
       });
 
     // 菜单加载或路由变化时，自动展开当前页面的所有上级目录。
@@ -810,12 +838,31 @@ export class AdminLayoutComponent {
 
   onUserAction(event: DropdownClickEvent): void {
     const value = event.item.value;
+    if (value === 'profile') {
+      this.navigate('/user/profile');
+      return;
+    }
+    if (value === 'my-notify') {
+      this.navigate('/system/notify/my');
+      return;
+    }
     if (value === 'doc') {
       window.open('https://doc.iocoder.cn/');
       return;
     }
     if (value === 'logout') {
       this.logoutVisible.set(true);
+    }
+  }
+
+  private async loadUnreadCount(): Promise<void> {
+    try {
+      const result = await firstValueFrom(
+        this.http.get<ApiResult<number>>('/admin-api/system/notify-message/get-unread-count'),
+      );
+      if (result.code === 0) this.unreadCount.set(Number(result.data) || 0);
+    } catch {
+      // 未读数量获取失败不打扰页面
     }
   }
 

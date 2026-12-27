@@ -103,6 +103,11 @@ export class AuthService {
     return list.includes('*:*:*') || list.includes(permission);
   }
 
+  /** 个人中心修改昵称/头像后同步顶栏展示的用户信息。 */
+  updateUser(patch: Partial<UserInfo>): void {
+    this.user.update((user) => (user ? { ...user, ...patch } : user));
+  }
+
   /**
    * 沿用原前端逻辑：先用租户名换租户编号，写入 tenant-id 请求头。
    * 租户关闭或接口不可用时忽略，不阻塞登录。
