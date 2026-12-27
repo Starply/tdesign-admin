@@ -1,31 +1,19 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, PageResult, SocialUserRow } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, SocialUserRow } from '../../../core/models';
 
 @Component({
   selector: 'app-social-user-list',
@@ -73,7 +61,7 @@ import { ApiResult, PageResult, SocialUserRow } from '../../../core/models';
             clearable
             [options]="socialTypeOptions"
             [value]="querySocialType()"
-            (valueChange)="onQuerySocialTypeChange($event)"
+            (valueChange)="querySocialType.set(asNumber($event))"
           />
           <t-select
             style="width: 140px;"
@@ -81,7 +69,7 @@ import { ApiResult, PageResult, SocialUserRow } from '../../../core/models';
             clearable
             [options]="userTypeOptions"
             [value]="queryUserType()"
-            (valueChange)="onQueryUserTypeChange($event)"
+            (valueChange)="queryUserType.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -92,7 +80,7 @@ import { ApiResult, PageResult, SocialUserRow } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -131,49 +119,31 @@ import { ApiResult, PageResult, SocialUserRow } from '../../../core/models';
     </t-dialog>
   `,
 })
-export class SocialUserListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<SocialUserRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class SocialUserListComponent extends CrudPage<SocialUserRow, Record<string, never>> {
+  protected readonly pageUrl = '/admin-api/system/social-user/page';
+  protected readonly entityName = '绑定';
 
   readonly queryNickname = signal('');
   readonly queryUserId = signal('');
   readonly querySocialType = signal<number | null>(null);
   readonly queryUserType = signal<number | null>(null);
 
-  readonly deleteVisible = signal(false);
-  readonly pendingDelete = signal<SocialUserRow | null>(null);
-
   readonly socialTypeOptions = [
-    { label: '微信小程序', value: 10 },
-    { label: '微信公众号', value: 11 },
-    { label: '企业微信', value: 20 },
-    { label: '钉钉', value: 21 },
-    { label: '微信开放平台', value: 22 },
-    { label: 'QQ', value: 23 },
-    { label: '支付宝', value: 24 },
-    { label: 'GitHub', value: 25 },
-    { label: 'Gitee', value: 26 },
-    { label: 'GitLab', value: 27 },
-    { label: '飞书', value: 28 },
+    { label: 'QQ', value: 10 },
+    { label: '钉钉', value: 20 },
+    { label: '企业微信', value: 30 },
+    { label: '微信公众号', value: 31 },
+    { label: '微信开放平台', value: 32 },
+    { label: '微信小程序', value: 34 },
+    { label: 'GitHub', value: 40 },
+    { label: 'Gitee', value: 50 },
+    { label: '支付宝', value: 60 },
   ];
 
   readonly userTypeOptions = [
     { label: '会员', value: 1 },
     { label: '管理员', value: 2 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'nickname', title: '昵称', width: 180 },
@@ -186,55 +156,32 @@ export class SocialUserListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 120, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  emptyForm(): Record<string, never> {
+    return {};
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<SocialUserRow>>>(
-          '/admin-api/system/social-user/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              nickname: this.queryNickname().trim(),
-              userId: this.queryUserId().trim(),
-              ...(this.querySocialType() == null
-                ? {}
-                : { socialType: this.querySocialType()! }),
-              ...(this.queryUserType() == null
-                ? {}
-                : { userType: this.queryUserType()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载三方用户失败');
-    } finally {
-      this.loading.set(false);
-    }
+  toForm(): Record<string, never> {
+    return {};
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  protected override toPayload(): Record<string, unknown> {
+    return {};
   }
 
-  reset(): void {
+  protected override queryParams() {
+    return {
+      nickname: this.queryNickname().trim(),
+      userId: this.queryUserId().trim(),
+      socialType: this.querySocialType(),
+      userType: this.queryUserType(),
+    };
+  }
+
+  protected override resetQuery(): void {
     this.queryNickname.set('');
     this.queryUserId.set('');
     this.querySocialType.set(null);
     this.queryUserType.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
   socialTypeLabel(type?: number): string {
@@ -245,26 +192,7 @@ export class SocialUserListComponent implements OnInit {
     return this.userTypeOptions.find((item) => item.value === type)?.label ?? '-';
   }
 
-  onQuerySocialTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.querySocialType.set(this.toNumberOrNull(value));
-  }
-
-  onQueryUserTypeChange(value: SelectSingleValue | SelectMultipleValue): void {
-    this.queryUserType.set(this.toNumberOrNull(value));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  askDelete(row: SocialUserRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
+  override async confirmDelete(): Promise<void> {
     const row = this.pendingDelete();
     if (!row) return;
     try {
@@ -282,21 +210,7 @@ export class SocialUserListComponent implements OnInit {
       }
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '解除绑定失败');
+      this.message.error(this.errorText(error, '解除绑定失败'));
     }
-  }
-
-  private toNumberOrNull(value: SelectSingleValue | SelectMultipleValue): number | null {
-    const single = Array.isArray(value) ? value[0] : value;
-    return single == null || single === '' ? null : Number(single);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

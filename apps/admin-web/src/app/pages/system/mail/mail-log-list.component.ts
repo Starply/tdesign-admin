@@ -1,32 +1,19 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, MailLogRow, PageResult } from '../../../core/models';
+import { ReadOnlyPage } from '../../../core/crud-page';
+import { MailLogRow } from '../../../core/models';
 
 @Component({
   selector: 'app-mail-log-list',
@@ -75,7 +62,7 @@ import { ApiResult, MailLogRow, PageResult } from '../../../core/models';
             clearable
             [options]="statusOptions"
             [value]="querySendStatus()"
-            (valueChange)="onStatusChange($event)"
+            (valueChange)="querySendStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -86,7 +73,7 @@ import { ApiResult, MailLogRow, PageResult } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -141,14 +128,14 @@ import { ApiResult, MailLogRow, PageResult } from '../../../core/models';
         display: flex;
         gap: 12px;
         padding: 8px 0;
-        border-bottom: 1px solid #f0f0f0;
+        border-bottom: 1px solid var(--app-card-border);
         font-size: 13px;
       }
 
       .detail__row span {
         width: 96px;
         flex: none;
-        color: #888;
+        color: var(--app-text-secondary);
       }
 
       .detail__row b {
@@ -158,15 +145,9 @@ import { ApiResult, MailLogRow, PageResult } from '../../../core/models';
     `,
   ],
 })
-export class MailLogListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<MailLogRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class MailLogListComponent extends ReadOnlyPage<MailLogRow> {
+  protected readonly pageUrl = '/admin-api/system/mail-log/page';
+  protected readonly entityName = '邮件记录';
 
   readonly queryToMail = signal('');
   readonly queryTemplateCode = signal('');
@@ -181,13 +162,6 @@ export class MailLogListComponent implements OnInit {
     { label: '发送失败', value: 2 },
   ];
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'toMails', title: '收件人', width: 240, ellipsis: true },
     { colKey: 'subject', title: '邮件标题', width: 240, ellipsis: true },
@@ -198,59 +172,18 @@ export class MailLogListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 80, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override queryParams() {
+    return {
+      toMail: this.queryToMail().trim(),
+      templateCode: this.queryTemplateCode().trim(),
+      sendStatus: this.querySendStatus(),
+    };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<MailLogRow>>>('/admin-api/system/mail-log/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            toMail: this.queryToMail().trim(),
-            templateCode: this.queryTemplateCode().trim(),
-            ...(this.querySendStatus() == null
-              ? {}
-              : { sendStatus: this.querySendStatus()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载邮件记录失败');
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryToMail.set('');
     this.queryTemplateCode.set('');
     this.querySendStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.querySendStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
   }
 
   statusLabel(status?: number): string {
@@ -270,14 +203,5 @@ export class MailLogListComponent implements OnInit {
   showDetail(row: MailLogRow): void {
     this.selected.set(row);
     this.detailVisible.set(true);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

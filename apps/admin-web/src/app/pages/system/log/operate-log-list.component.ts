@@ -1,25 +1,17 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TTable,
   TTableCell,
 } from '@tdesign-ng/components';
-import type { TableColumn, TablePageChangeEvent } from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, OperateLogRow, PageResult } from '../../../core/models';
+import { ReadOnlyPage } from '../../../core/crud-page';
+import { OperateLogRow } from '../../../core/models';
 
 @Component({
   selector: 'app-operate-log-list',
@@ -61,7 +53,7 @@ import { ApiResult, OperateLogRow, PageResult } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -112,14 +104,14 @@ import { ApiResult, OperateLogRow, PageResult } from '../../../core/models';
         display: flex;
         gap: 12px;
         padding: 8px 0;
-        border-bottom: 1px solid #f0f0f0;
+        border-bottom: 1px solid var(--app-card-border);
         font-size: 13px;
       }
 
       .detail__row span {
         width: 96px;
         flex: none;
-        color: #888;
+        color: var(--app-text-secondary);
       }
 
       .detail__row b {
@@ -129,28 +121,15 @@ import { ApiResult, OperateLogRow, PageResult } from '../../../core/models';
     `,
   ],
 })
-export class OperateLogListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<OperateLogRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class OperateLogListComponent extends ReadOnlyPage<OperateLogRow> {
+  protected readonly pageUrl = '/admin-api/system/operate-log/page';
+  protected readonly entityName = '操作日志';
 
   readonly queryType = signal('');
   readonly queryAction = signal('');
 
   readonly selected = signal<OperateLogRow | null>(null);
   readonly detailVisible = signal(false);
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'userName', title: '操作人', width: 120 },
@@ -164,66 +143,20 @@ export class OperateLogListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 80, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override queryParams() {
+    return {
+      type: this.queryType().trim(),
+      action: this.queryAction().trim(),
+    };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<OperateLogRow>>>(
-          '/admin-api/system/operate-log/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              type: this.queryType().trim(),
-              action: this.queryAction().trim(),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载操作日志失败');
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryType.set('');
     this.queryAction.set('');
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
   }
 
   showDetail(row: OperateLogRow): void {
     this.selected.set(row);
     this.detailVisible.set(true);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

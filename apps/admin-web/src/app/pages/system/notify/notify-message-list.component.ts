@@ -1,19 +1,10 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
@@ -23,10 +14,10 @@ import type {
   SelectMultipleValue,
   SelectSingleValue,
   TableColumn,
-  TablePageChangeEvent,
 } from '@tdesign-ng/components';
 
-import { ApiResult, NotifyMessageRow, PageResult } from '../../../core/models';
+import { ReadOnlyPage } from '../../../core/crud-page';
+import { NotifyMessageRow } from '../../../core/models';
 
 @Component({
   selector: 'app-notify-message-list',
@@ -86,7 +77,7 @@ import { ApiResult, NotifyMessageRow, PageResult } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -141,14 +132,14 @@ import { ApiResult, NotifyMessageRow, PageResult } from '../../../core/models';
         display: flex;
         gap: 12px;
         padding: 8px 0;
-        border-bottom: 1px solid #f0f0f0;
+        border-bottom: 1px solid var(--app-card-border);
         font-size: 13px;
       }
 
       .detail__row span {
         width: 96px;
         flex: none;
-        color: #888;
+        color: var(--app-text-secondary);
       }
 
       .detail__row b {
@@ -158,15 +149,9 @@ import { ApiResult, NotifyMessageRow, PageResult } from '../../../core/models';
     `,
   ],
 })
-export class NotifyMessageListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<NotifyMessageRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class NotifyMessageListComponent extends ReadOnlyPage<NotifyMessageRow> {
+  protected readonly pageUrl = '/admin-api/system/notify-message/page';
+  protected readonly entityName = '消息记录';
 
   readonly queryUserId = signal('');
   readonly queryTemplateCode = signal('');
@@ -185,13 +170,6 @@ export class NotifyMessageListComponent implements OnInit {
     { label: '公告', value: 2 },
   ];
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'userId', title: '用户编号', width: 110 },
     { colKey: 'templateNickname', title: '发送人', width: 160 },
@@ -203,62 +181,23 @@ export class NotifyMessageListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 80, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override queryParams() {
+    return {
+      userId: this.queryUserId().trim(),
+      templateCode: this.queryTemplateCode().trim(),
+      readStatus: this.queryReadStatus(),
+    };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<NotifyMessageRow>>>(
-          '/admin-api/system/notify-message/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              userId: this.queryUserId().trim(),
-              templateCode: this.queryTemplateCode().trim(),
-              ...(this.queryReadStatus() == null
-                ? {}
-                : { readStatus: this.queryReadStatus()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载消息记录失败');
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryUserId.set('');
     this.queryTemplateCode.set('');
     this.queryReadStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
   onReadChange(value: SelectSingleValue | SelectMultipleValue): void {
     const single = Array.isArray(value) ? value[0] : value;
     this.queryReadStatus.set(single == null || single === '' ? null : Boolean(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
   }
 
   typeLabel(type?: number): string {
@@ -276,14 +215,5 @@ export class NotifyMessageListComponent implements OnInit {
   showDetail(row: NotifyMessageRow): void {
     this.selected.set(row);
     this.detailVisible.set(true);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

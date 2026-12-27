@@ -1,32 +1,20 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiErrorLogRow, ApiResult, PageResult } from '../../../core/models';
+import { ReadOnlyPage } from '../../../core/crud-page';
+import { ApiErrorLogRow, ApiResult } from '../../../core/models';
 
 const PROCESS_STATUS_OPTIONS = [
   { label: '未处理', value: 0 },
@@ -81,7 +69,7 @@ const PROCESS_STATUS_OPTIONS = [
             clearable
             [options]="processStatusOptions"
             [value]="queryProcessStatus()"
-            (valueChange)="onQueryProcessStatusChange($event)"
+            (valueChange)="queryProcessStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -92,7 +80,7 @@ const PROCESS_STATUS_OPTIONS = [
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -189,14 +177,14 @@ const PROCESS_STATUS_OPTIONS = [
         display: flex;
         gap: 12px;
         padding: 8px 0;
-        border-bottom: 1px solid #f0f0f0;
+        border-bottom: 1px solid var(--app-card-border);
         font-size: 13px;
       }
 
       .detail__row span {
         width: 104px;
         flex: none;
-        color: #888;
+        color: var(--app-text-secondary);
       }
 
       .detail__row b {
@@ -222,15 +210,9 @@ const PROCESS_STATUS_OPTIONS = [
     `,
   ],
 })
-export class InfraApiErrorLogListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<ApiErrorLogRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class InfraApiErrorLogListComponent extends ReadOnlyPage<ApiErrorLogRow> {
+  protected readonly pageUrl = '/admin-api/infra/api-error-log/page';
+  protected readonly entityName = '错误日志';
 
   readonly queryApplicationName = signal('');
   readonly queryRequestUrl = signal('');
@@ -243,13 +225,6 @@ export class InfraApiErrorLogListComponent implements OnInit {
 
   readonly processStatusOptions = PROCESS_STATUS_OPTIONS;
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'id', title: '编号', width: 190, ellipsis: true },
     { colKey: 'requestMethod', title: '请求方法', width: 100 },
@@ -261,53 +236,18 @@ export class InfraApiErrorLogListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 180, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override queryParams() {
+    return {
+      applicationName: this.queryApplicationName().trim(),
+      requestUrl: this.queryRequestUrl().trim(),
+      processStatus: this.queryProcessStatus(),
+    };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<ApiErrorLogRow>>>('/admin-api/infra/api-error-log/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            applicationName: this.queryApplicationName().trim(),
-            requestUrl: this.queryRequestUrl().trim(),
-            ...(this.queryProcessStatus() == null
-              ? {}
-              : { processStatus: this.queryProcessStatus()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载错误日志失败');
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryApplicationName.set('');
     this.queryRequestUrl.set('');
     this.queryProcessStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onQueryProcessStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryProcessStatus.set(single == null || single === '' ? null : Number(single));
   }
 
   shortName(name?: string): string {
@@ -351,22 +291,7 @@ export class InfraApiErrorLogListComponent implements OnInit {
       this.pendingRow.set(null);
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '标记错误日志失败');
+      this.message.error(this.errorText(error, '标记错误日志失败'));
     }
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

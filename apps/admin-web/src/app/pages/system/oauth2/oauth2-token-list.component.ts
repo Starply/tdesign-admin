@@ -1,25 +1,17 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TDialog,
   TInput,
-  TMessageService,
   TTable,
   TTableCell,
 } from '@tdesign-ng/components';
-import type { TableColumn, TablePageChangeEvent } from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import { ApiResult, OAuth2TokenRow, PageResult } from '../../../core/models';
+import { ReadOnlyPage } from '../../../core/crud-page';
+import { OAuth2TokenRow } from '../../../core/models';
 
 @Component({
   selector: 'app-oauth2-token-list',
@@ -61,7 +53,7 @@ import { ApiResult, OAuth2TokenRow, PageResult } from '../../../core/models';
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -112,14 +104,14 @@ import { ApiResult, OAuth2TokenRow, PageResult } from '../../../core/models';
         display: flex;
         gap: 12px;
         padding: 8px 0;
-        border-bottom: 1px solid #f0f0f0;
+        border-bottom: 1px solid var(--app-card-border);
         font-size: 13px;
       }
 
       .detail__row span {
         width: 96px;
         flex: none;
-        color: #888;
+        color: var(--app-text-secondary);
       }
 
       .detail__row b {
@@ -129,28 +121,15 @@ import { ApiResult, OAuth2TokenRow, PageResult } from '../../../core/models';
     `,
   ],
 })
-export class OAuth2TokenListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly rows = signal<OAuth2TokenRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class OAuth2TokenListComponent extends ReadOnlyPage<OAuth2TokenRow> {
+  protected readonly pageUrl = '/admin-api/system/oauth2-token/page';
+  protected readonly entityName = '令牌';
 
   readonly queryUserId = signal('');
   readonly queryClientId = signal('');
 
   readonly selected = signal<OAuth2TokenRow | null>(null);
   readonly detailVisible = signal(false);
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'userId', title: '用户编号', width: 110 },
@@ -162,53 +141,16 @@ export class OAuth2TokenListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 80, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override queryParams() {
+    return {
+      userId: this.queryUserId().trim(),
+      clientId: this.queryClientId().trim(),
+    };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<OAuth2TokenRow>>>(
-          '/admin-api/system/oauth2-token/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              userId: this.queryUserId().trim(),
-              clientId: this.queryClientId().trim(),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载令牌失败');
-    } finally {
-      this.loading.set(false);
-    }
-  }
-
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryUserId.set('');
     this.queryClientId.set('');
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
   }
 
   shortToken(token?: string): string {
@@ -223,14 +165,5 @@ export class OAuth2TokenListComponent implements OnInit {
   showDetail(row: OAuth2TokenRow): void {
     this.selected.set(row);
     this.detailVisible.set(true);
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

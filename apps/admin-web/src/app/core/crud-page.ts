@@ -41,6 +41,8 @@ export abstract class CrudPage<
   protected abstract readonly pageUrl: string;
   /** 实体名称，用于提示文案，如「用户」。 */
   protected abstract readonly entityName: string;
+  /** 只读页面标记：为 true 时忽略写操作，由 ReadOnlyPage 统一开启。 */
+  protected readonly readOnly: boolean = false;
 
   /** t-table 固定高度，填充内容区剩余空间。 */
   readonly tableHeight = 'calc(100vh - 420px)';
@@ -163,12 +165,14 @@ export abstract class CrudPage<
   }
 
   openCreate(): void {
+    if (this.readOnly) return;
     this.editingId.set(null);
     this.form.set(this.emptyForm());
     this.dialogVisible.set(true);
   }
 
   async edit(row: T): Promise<void> {
+    if (this.readOnly) return;
     try {
       const detail = await this.fetchDetail(row);
       this.editingId.set(detail.id);
@@ -191,6 +195,7 @@ export abstract class CrudPage<
   }
 
   async save(): Promise<void> {
+    if (this.readOnly) return;
     const form = this.form();
     const warning = this.validateForm(form);
     if (warning) {
@@ -220,11 +225,13 @@ export abstract class CrudPage<
   }
 
   askDelete(row: T): void {
+    if (this.readOnly) return;
     this.pendingDelete.set(row);
     this.deleteVisible.set(true);
   }
 
   async confirmDelete(): Promise<void> {
+    if (this.readOnly) return;
     const row = this.pendingDelete();
     if (!row) return;
     try {
@@ -290,4 +297,32 @@ export function selectNumbers(
   value: SelectSingleValue | SelectMultipleValue,
 ): number[] {
   return Array.isArray(value) ? value.map(Number) : [];
+}
+
+/**
+ * 只读列表页基类：用于日志、流水、令牌等只读页面。
+ * 复用分页查询、加载状态、查询/重置与表格高度，不提供表单与删除能力。
+ */
+@Directive()
+export abstract class ReadOnlyPage<T extends { id: number | string }> extends CrudPage<
+  T,
+  Record<string, never>
+> {
+  protected override readonly readOnly = true;
+
+  emptyForm(): Record<string, never> {
+    return {};
+  }
+
+  toForm(): Record<string, never> {
+    return {};
+  }
+
+  protected override toPayload(): Record<string, unknown> {
+    return {};
+  }
+
+  protected queryParams(): QueryParams {
+    return {};
+  }
 }
