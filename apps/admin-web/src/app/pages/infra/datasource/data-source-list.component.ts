@@ -1,13 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -16,13 +8,13 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
 import type { TableColumn, TablePageChangeEvent } from '@tdesign-ng/components';
 
+import { CrudPage } from '../../../core/crud-page';
 import { ApiResult, DataSourceConfigRow } from '../../../core/models';
 
 interface DataSourceForm {
@@ -84,7 +76,7 @@ const EMPTY_FORM: DataSourceForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -180,46 +172,19 @@ const EMPTY_FORM: DataSourceForm = {
     `,
   ],
 })
-export class InfraDataSourceListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
+export class InfraDataSourceListComponent extends CrudPage<
+  DataSourceConfigRow,
+  DataSourceForm
+> {
   /**
    * 后端 DataSourceConfigController 只提供 /list（无 /page），
    * 因此全量拉取后在前端做名称过滤与分页。
    */
+  protected readonly pageUrl = '/admin-api/infra/data-source-config/list';
+  protected readonly entityName = '数据源';
+
   readonly allRows = signal<DataSourceConfigRow[]>([]);
-  readonly loading = signal(false);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
   readonly queryName = signal('');
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<DataSourceConfigRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<DataSourceForm>({ ...EMPTY_FORM });
-
-  private readonly filteredRows = computed(() => {
-    const keyword = this.queryName().trim().toLowerCase();
-    if (!keyword) return this.allRows();
-    return this.allRows().filter((row) => row.name?.toLowerCase().includes(keyword));
-  });
-
-  readonly total = computed(() => this.filteredRows().length);
-
-  readonly rows = computed(() => {
-    const start = (this.pageNo() - 1) * this.pageSize();
-    return this.filteredRows().slice(start, start + this.pageSize());
-  });
-
-  readonly pagination = computed(() => ({
-    current: this.pageNo(),
-    pageSize: this.pageSize(),
-    total: this.total(),
-    showJumper: true,
-  }));
 
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '数据源名称', width: 240 },
@@ -229,114 +194,95 @@ export class InfraDataSourceListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 160, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  protected override get createUrl(): string {
+    return '/admin-api/infra/data-source-config/create';
   }
 
-  async load(): Promise<void> {
+  protected override get updateUrl(): string {
+    return '/admin-api/infra/data-source-config/update';
+  }
+
+  protected override get deleteUrl(): string {
+    return '/admin-api/infra/data-source-config/delete';
+  }
+
+  override emptyForm(): DataSourceForm {
+    return { ...EMPTY_FORM };
+  }
+
+  protected override queryParams() {
+    return {};
+  }
+
+  toForm(row: DataSourceConfigRow): DataSourceForm {
+    return {
+      name: row.name ?? '',
+      url: row.url ?? '',
+      username: row.username ?? '',
+      password: row.password ?? '',
+    };
+  }
+
+  protected override toPayload(form: DataSourceForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      url: form.url.trim(),
+      username: form.username.trim(),
+      password: form.password,
+    };
+  }
+
+  protected override validateForm(form: DataSourceForm): string | null {
+    return form.name.trim() && form.url.trim() && form.username.trim()
+      ? null
+      : '名称、URL 与用户名不能为空';
+  }
+
+  protected override resetQuery(): void {
+    this.queryName.set('');
+  }
+
+  protected override async fetchDetail(row: DataSourceConfigRow): Promise<DataSourceConfigRow> {
+    return row;
+  }
+
+  override async load(): Promise<void> {
     this.loading.set(true);
     try {
       const result = await firstValueFrom(
-        this.http.get<ApiResult<DataSourceConfigRow[]>>('/admin-api/infra/data-source-config/list'),
+        this.http.get<ApiResult<DataSourceConfigRow[]>>(
+          '/admin-api/infra/data-source-config/list',
+        ),
       );
       if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
       this.allRows.set(result.data ?? []);
+      this.applyPage();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载数据源失败');
+      this.message.error(this.errorText(error, '加载数据源失败'));
     } finally {
       this.loading.set(false);
     }
   }
 
-  search(): void {
-    this.pageNo.set(1);
-  }
-
-  reset(): void {
-    this.queryName.set('');
-    this.pageNo.set(1);
-  }
-
-  patchForm<K extends keyof DataSourceForm>(key: K, value: DataSourceForm[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  edit(row: DataSourceConfigRow): void {
-    this.editingId.set(row.id);
-    this.form.set({
-      name: row.name ?? '',
-      url: row.url ?? '',
-      username: row.username ?? '',
-      password: row.password ?? '',
-    });
-    this.dialogVisible.set(true);
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim() || !form.url.trim() || !form.username.trim()) {
-      this.message.warning('名称、URL 与用户名不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        url: form.url.trim(),
-        username: form.username.trim(),
-        password: form.password,
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>('/admin-api/infra/data-source-config/update', payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>('/admin-api/infra/data-source-config/create', payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '数据源已更新' : '数据源已创建');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存数据源失败');
-    } finally {
-      this.saving.set(false);
-    }
-  }
-
-  askDelete(row: DataSourceConfigRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/data-source-config/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('数据源已删除');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除数据源失败');
-    }
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
+  override onPageChange(event: TablePageChangeEvent): void {
     this.pageNo.set(event.pageInfo.current);
     this.pageSize.set(event.pageInfo.pageSize);
+    this.applyPage();
+  }
+
+  private applyPage(): void {
+    const keyword = this.queryName().trim().toLowerCase();
+    const filtered = keyword
+      ? this.allRows().filter((row) => row.name?.toLowerCase().includes(keyword))
+      : this.allRows();
+    const start = (this.pageNo() - 1) * this.pageSize();
+    this.rows.set(filtered.slice(start, start + this.pageSize()));
+    this.total.set(filtered.length);
+    this.pagination.set({
+      current: this.pageNo(),
+      pageSize: this.pageSize(),
+      total: filtered.length,
+      showJumper: true,
+    });
   }
 }

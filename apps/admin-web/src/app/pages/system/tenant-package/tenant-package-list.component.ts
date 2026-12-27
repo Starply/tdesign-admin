@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -15,7 +8,6 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
@@ -23,21 +15,10 @@ import {
   TTextarea,
   TTree,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-  TreeOption,
-  TreeValue,
-} from '@tdesign-ng/components';
+import type { TableColumn, TreeOption, TreeValue } from '@tdesign-ng/components';
 
-import {
-  ApiResult,
-  MenuRow,
-  PageResult,
-  TenantPackageRow,
-} from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, MenuRow, TenantPackageRow } from '../../../core/models';
 import { buildTree } from '../../../core/tree.util';
 
 interface TenantPackageForm {
@@ -114,7 +95,7 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -125,9 +106,9 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
-          [data]="packages()"
+          [data]="rows()"
           [columns]="columns"
           [loading]="loading()"
           [pagination]="pagination()"
@@ -175,7 +156,7 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="备注" name="remark">
@@ -222,39 +203,26 @@ function collectParents(nodes: MenuRow[], parents: Map<number, number>): void {
     `
       .menu-tree {
         width: 100%;
-        border: 1px solid #e7e7e7;
+        border: 1px solid var(--app-card-border);
         border-radius: 3px;
         padding: 8px;
       }
 
       .menu-tree__toolbar {
         margin-bottom: 8px;
-        color: #888;
+        color: var(--app-text-secondary);
         font-size: 12px;
         line-height: 20px;
       }
     `,
   ],
 })
-export class TenantPackageListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly packages = signal<TenantPackageRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class TenantPackageListComponent extends CrudPage<TenantPackageRow, TenantPackageForm> {
+  protected readonly pageUrl = '/admin-api/system/tenant-package/page';
+  protected readonly entityName = '套餐';
 
   readonly queryName = signal('');
   readonly queryStatus = signal<number | null>(null);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<TenantPackageRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<TenantPackageForm>({ ...EMPTY_FORM });
 
   readonly menuOptions = signal<TreeOption[]>([]);
   readonly menuLoading = signal(false);
@@ -270,13 +238,6 @@ export class TenantPackageListComponent implements OnInit {
     { label: '停用', value: 1 },
   ];
 
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
-
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '套餐名称', width: 200 },
     { colKey: 'status', title: '状态', width: 90 },
@@ -285,137 +246,63 @@ export class TenantPackageListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 200, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): TenantPackageForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<TenantPackageRow>>>(
-          '/admin-api/system/tenant-package/page',
-          {
-            params: {
-              pageNo: this.pageNo(),
-              pageSize: this.pageSize(),
-              name: this.queryName().trim(),
-              ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-            },
-          },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.packages.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载租户套餐失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      status: this.queryStatus(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
+  toForm(item: TenantPackageRow): TenantPackageForm {
+    return {
+      name: item.name,
+      status: item.status,
+      remark: item.remark ?? '',
+    };
   }
 
-  reset(): void {
+  protected override toPayload(form: TenantPackageForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      status: form.status,
+      remark: form.remark.trim() || undefined,
+      menuIds: this.withAncestors(this.checkedMenuIds()),
+    };
+  }
+
+  protected override validateForm(form: TenantPackageForm): string | null {
+    if (!form.name.trim()) return '套餐名称不能为空';
+    if (!this.checkedMenuIds().length) return '请至少勾选一个菜单';
+    return null;
+  }
+
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  async openCreate(): Promise<void> {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
+  override openCreate(): void {
     this.checkedMenuIds.set([]);
-    await this.ensureMenus();
-    this.dialogVisible.set(true);
+    void this.ensureMenus().then(() => super.openCreate());
   }
 
-  async edit(row: TenantPackageRow): Promise<void> {
-    try {
-      const [result] = await Promise.all([
-        firstValueFrom(
-          this.http.get<ApiResult<TenantPackageRow>>(
-            '/admin-api/system/tenant-package/get',
-            { params: { id: row.id } },
-          ),
-        ),
-        this.ensureMenus(),
-      ]);
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取套餐失败');
-      const item = result.data;
-      this.editingId.set(item.id);
-      this.form.set({
-        name: item.name,
-        status: item.status,
-        remark: item.remark ?? '',
-      });
-      this.checkedMenuIds.set(item.menuIds ?? []);
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取套餐失败');
-    }
+  override async edit(row: TenantPackageRow): Promise<void> {
+    await this.ensureMenus();
+    await super.edit(row);
+  }
+
+  protected override async fetchDetail(row: TenantPackageRow): Promise<TenantPackageRow> {
+    const detail = await super.fetchDetail(row);
+    this.checkedMenuIds.set(detail.menuIds ?? []);
+    return detail;
   }
 
   onMenuValueChange(value: TreeValue[]): void {
     this.checkedMenuIds.set(value);
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim()) {
-      this.message.warning('套餐名称不能为空');
-      return;
-    }
-    const menuIds = this.withAncestors(this.checkedMenuIds());
-    if (!menuIds.length) {
-      this.message.warning('请至少勾选一个菜单');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        name: form.name.trim(),
-        status: form.status,
-        remark: form.remark.trim() || undefined,
-        menuIds,
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/tenant-package/update'
-            : '/admin-api/system/tenant-package/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新套餐' : '已新增套餐');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
   }
 
   async toggleStatus(row: TenantPackageRow): Promise<void> {
@@ -441,44 +328,8 @@ export class TenantPackageListComponent implements OnInit {
       this.message.success(nextStatus === 0 ? '已启用' : '已停用');
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '操作失败');
+      this.message.error(this.errorText(error, '操作失败'));
     }
-  }
-
-  askDelete(row: TenantPackageRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/tenant-package/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除套餐');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.packages().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
-    }
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
-  }
-
-  patchForm<K extends keyof TenantPackageForm>(key: K, value: TenantPackageForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
   }
 
   private async ensureMenus(): Promise<void> {
@@ -495,7 +346,7 @@ export class TenantPackageListComponent implements OnInit {
       this.menuOptions.set(toTreeOptions(tree));
       this.menusLoaded = true;
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载菜单失败');
+      this.message.error(this.errorText(error, '加载菜单失败'));
     } finally {
       this.menuLoading.set(false);
     }
@@ -511,14 +362,5 @@ export class TenantPackageListComponent implements OnInit {
       }
     }
     return [...result];
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }
