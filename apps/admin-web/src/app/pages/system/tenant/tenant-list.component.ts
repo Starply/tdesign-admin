@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -15,25 +8,15 @@ import {
   TForm,
   TFormItem,
   TInput,
-  TMessageService,
   TSelect,
   TTable,
   TTableCell,
   TTag,
 } from '@tdesign-ng/components';
-import type {
-  SelectMultipleValue,
-  SelectSingleValue,
-  TableColumn,
-  TablePageChangeEvent,
-} from '@tdesign-ng/components';
+import type { TableColumn } from '@tdesign-ng/components';
 
-import {
-  ApiResult,
-  OptionRow,
-  PageResult,
-  TenantRow,
-} from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, OptionRow, TenantRow } from '../../../core/models';
 
 interface TenantForm {
   name: string;
@@ -109,7 +92,7 @@ const EMPTY_FORM: TenantForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -120,9 +103,9 @@ const EMPTY_FORM: TenantForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
-          [data]="tenants()"
+          [data]="rows()"
           [columns]="columns"
           [loading]="loading()"
           [pagination]="pagination()"
@@ -193,7 +176,7 @@ const EMPTY_FORM: TenantForm = {
             placeholder="请选择套餐"
             [options]="packageOptions()"
             [value]="form().packageId"
-            (valueChange)="onPackageChange($event)"
+            (valueChange)="patchForm('packageId', asNumber($event))"
           />
         </t-form-item>
         <t-form-item label="账号数量" name="accountCount">
@@ -216,7 +199,7 @@ const EMPTY_FORM: TenantForm = {
           <t-select
             [options]="statusOptions"
             [value]="form().status"
-            (valueChange)="onFormStatusChange($event)"
+            (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
         <t-form-item label="绑定域名" name="websites">
@@ -266,52 +249,33 @@ const EMPTY_FORM: TenantForm = {
         width: 100%;
         height: 32px;
         padding: 0 10px;
-        border: 1px solid #dcdcdc;
+        border: 1px solid var(--app-card-border);
         border-radius: 3px;
+        background: var(--app-card-bg);
+        color: var(--app-text);
         font-size: 14px;
         outline: none;
       }
 
       .native-date:focus {
-        border-color: #0052d9;
+        border-color: var(--app-brand);
       }
     `,
   ],
 })
-export class TenantListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
-  private readonly message = inject(TMessageService);
-
-  readonly tenants = signal<TenantRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+export class TenantListComponent extends CrudPage<TenantRow, TenantForm> {
+  protected readonly pageUrl = '/admin-api/system/tenant/page';
+  protected readonly entityName = '租户';
 
   readonly queryName = signal('');
   readonly queryContactName = signal('');
   readonly queryStatus = signal<number | null>(null);
-
   readonly packageOptions = signal<OptionRow[]>([]);
-
-  readonly dialogVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
-  readonly pendingDelete = signal<TenantRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<TenantForm>({ ...EMPTY_FORM });
 
   readonly statusOptions = [
     { label: '正常', value: 0 },
     { label: '停用', value: 1 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '租户名', width: 160 },
@@ -325,150 +289,74 @@ export class TenantListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 200, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): TenantForm {
+    return { ...EMPTY_FORM };
+  }
+
+  protected override initExtra(): void {
     void this.loadPackages();
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<TenantRow>>>('/admin-api/system/tenant/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            name: this.queryName().trim(),
-            contactName: this.queryContactName().trim(),
-            ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.tenants.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载租户失败');
-    } finally {
-      this.loading.set(false);
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      contactName: this.queryContactName().trim(),
+      status: this.queryStatus(),
+    };
+  }
+
+  toForm(tenant: TenantRow): TenantForm {
+    return {
+      name: tenant.name,
+      contactName: tenant.contactName,
+      contactMobile: tenant.contactMobile ?? '',
+      packageId: tenant.packageId,
+      accountCount: tenant.accountCount,
+      expireTime: this.toDateTimeLocal(tenant.expireTime),
+      status: tenant.status,
+      websites: (tenant.websites ?? []).join(','),
+      username: '',
+      password: '',
+    };
+  }
+
+  protected override toPayload(form: TenantForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      contactName: form.contactName.trim(),
+      contactMobile: form.contactMobile.trim() || undefined,
+      packageId: form.packageId,
+      accountCount: Number(form.accountCount) || 0,
+      expireTime: new Date(form.expireTime).getTime(),
+      status: form.status,
+      websites: form.websites
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+      ...(this.editingId()
+        ? {}
+        : { username: form.username.trim(), password: form.password }),
+    };
+  }
+
+  protected override validateForm(form: TenantForm): string | null {
+    if (!form.name.trim() || !form.contactName.trim()) return '租户名和联系人不能为空';
+    if (!form.packageId) return '请选择租户套餐';
+    if (!form.expireTime) return '请选择过期时间';
+    if (!this.editingId() && (!form.username || form.username.length < 4 || !form.password)) {
+      return '新增租户时必须填写管理员账号和密码';
     }
+    return null;
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
+  protected override resetQuery(): void {
     this.queryName.set('');
     this.queryContactName.set('');
     this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
   }
 
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  async edit(row: TenantRow): Promise<void> {
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<TenantRow>>('/admin-api/system/tenant/get', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0 || !result.data) throw new Error(result.msg ?? '获取租户失败');
-      const tenant = result.data;
-      this.editingId.set(tenant.id);
-      this.form.set({
-        name: tenant.name,
-        contactName: tenant.contactName,
-        contactMobile: tenant.contactMobile ?? '',
-        packageId: tenant.packageId,
-        accountCount: tenant.accountCount,
-        expireTime: this.toDateTimeLocal(tenant.expireTime),
-        status: tenant.status,
-        websites: (tenant.websites ?? []).join(','),
-        username: '',
-        password: '',
-      });
-      this.dialogVisible.set(true);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '获取租户失败');
-    }
-  }
-
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim() || !form.contactName.trim()) {
-      this.message.warning('租户名和联系人不能为空');
-      return;
-    }
-    if (!form.packageId) {
-      this.message.warning('请选择租户套餐');
-      return;
-    }
-    if (!form.expireTime) {
-      this.message.warning('请选择过期时间');
-      return;
-    }
-    if (!this.editingId() && (!form.username || form.username.length < 4 || !form.password)) {
-      this.message.warning('新增租户时必须填写管理员账号和密码');
-      return;
-    }
-
-    this.saving.set(true);
-    try {
-      const body = {
-        id: this.editingId() ?? undefined,
-        name: form.name.trim(),
-        contactName: form.contactName.trim(),
-        contactMobile: form.contactMobile.trim() || undefined,
-        packageId: form.packageId,
-        accountCount: Number(form.accountCount) || 0,
-        expireTime: new Date(form.expireTime).getTime(),
-        status: form.status,
-        websites: form.websites
-          .split(',')
-          .map((item) => item.trim())
-          .filter(Boolean),
-        ...(this.editingId()
-          ? {}
-          : { username: form.username.trim(), password: form.password }),
-      };
-      const result = await firstValueFrom(
-        this.http.request<ApiResult<unknown>>(
-          this.editingId() ? 'PUT' : 'POST',
-          this.editingId()
-            ? '/admin-api/system/tenant/update'
-            : '/admin-api/system/tenant/create',
-          { body },
-        ),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '已更新租户' : '已新增租户');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存失败');
-    } finally {
-      this.saving.set(false);
-    }
+  override openCreate(): void {
+    void this.loadPackages().then(() => super.openCreate());
   }
 
   async toggleStatus(row: TenantRow): Promise<void> {
@@ -498,64 +386,27 @@ export class TenantListComponent implements OnInit {
       this.message.success(nextStatus === 0 ? '已启用' : '已停用');
       await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '操作失败');
-    }
-  }
-
-  askDelete(row: TenantRow): void {
-    this.pendingDelete.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/tenant/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('已删除租户');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.tenants().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除失败');
+      this.message.error(this.errorText(error, '操作失败'));
     }
   }
 
   packageName(packageId: number): string {
-    return this.packageOptions().find((item) => item.value === packageId)?.label ?? String(packageId);
+    return (
+      this.packageOptions().find((item) => item.value === packageId)?.label ??
+      String(packageId)
+    );
   }
 
-  onPackageChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('packageId', single == null || single === '' ? null : Number(single));
-  }
-
-  onAccountCountChange(value: string): void {
+  onAccountCountChange(value: string | number): void {
     this.patchForm('accountCount', Number(value) || 0);
-  }
-
-  onFormStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.patchForm('status', Number(single));
   }
 
   onExpireTimeChange(event: Event): void {
     this.patchForm('expireTime', (event.target as HTMLInputElement).value);
   }
 
-  patchForm<K extends keyof TenantForm>(key: K, value: TenantForm[K]): void {
-    this.form.update((form) => ({ ...form, [key]: value }));
-  }
-
   private async loadPackages(): Promise<void> {
+    if (this.packageOptions().length) return;
     try {
       const result = await firstValueFrom(
         this.http.get<ApiResult<{ id: number; name: string }[]>>(
@@ -579,14 +430,5 @@ export class TenantListComponent implements OnInit {
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
       date.getHours(),
     )}:${pad(date.getMinutes())}`;
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }

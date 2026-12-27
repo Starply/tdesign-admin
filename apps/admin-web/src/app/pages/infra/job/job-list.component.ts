@@ -1,12 +1,5 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  inject,
-  OnInit,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
@@ -17,7 +10,6 @@ import {
   TFormItem,
   TInput,
   TInputNumber,
-  TMessageService,
   TSelect,
   TSwitch,
   TTable,
@@ -25,14 +17,12 @@ import {
 } from '@tdesign-ng/components';
 import type {
   InputNumberValue,
-  SelectMultipleValue,
-  SelectSingleValue,
   SwitchValue,
   TableColumn,
-  TablePageChangeEvent,
 } from '@tdesign-ng/components';
 
-import { ApiResult, JobRow, PageResult } from '../../../core/models';
+import { CrudPage } from '../../../core/crud-page';
+import { ApiResult, JobRow } from '../../../core/models';
 
 interface JobForm {
   name: string;
@@ -105,7 +95,7 @@ const EMPTY_FORM: JobForm = {
             clearable
             [options]="statusOptions"
             [value]="queryStatus()"
-            (valueChange)="onQueryStatusChange($event)"
+            (valueChange)="queryStatus.set(asNumber($event))"
           />
           <t-button theme="primary" (click)="search()">查询</t-button>
           <t-button variant="outline" (click)="reset()">重置</t-button>
@@ -116,7 +106,7 @@ const EMPTY_FORM: JobForm = {
 
       <div class="stat-card" style="padding: 0;">
         <t-table
-          height="calc(100vh - 420px)"
+          [height]="tableHeight"
           rowKey="id"
           [data]="rows()"
           [columns]="columns"
@@ -234,7 +224,7 @@ const EMPTY_FORM: JobForm = {
       (visibleChange)="deleteVisible.set($event)"
       (confirm)="confirmDelete()"
     >
-      确认删除定时任务「{{ pendingRow()?.name }}」吗？
+      确认删除定时任务「{{ pendingDelete()?.name }}」吗？
     </t-dialog>
   `,
   styles: [
@@ -247,41 +237,24 @@ const EMPTY_FORM: JobForm = {
     `,
   ],
 })
-export class InfraJobListComponent implements OnInit {
-  private readonly http = inject(HttpClient);
+export class InfraJobListComponent extends CrudPage<JobRow, JobForm> {
   private readonly router = inject(Router);
-  private readonly message = inject(TMessageService);
 
-  readonly rows = signal<JobRow[]>([]);
-  readonly total = signal(0);
-  readonly pageNo = signal(1);
-  readonly pageSize = signal(10);
-  readonly loading = signal(false);
+  protected readonly pageUrl = '/admin-api/infra/job/page';
+  protected readonly entityName = '任务';
 
   readonly queryName = signal('');
   readonly queryHandlerName = signal('');
   readonly queryStatus = signal<number | null>(null);
 
-  readonly dialogVisible = signal(false);
   readonly triggerVisible = signal(false);
-  readonly deleteVisible = signal(false);
-  readonly editingId = signal<number | null>(null);
   readonly pendingRow = signal<JobRow | null>(null);
-  readonly saving = signal(false);
-  readonly form = signal<JobForm>({ ...EMPTY_FORM });
   readonly nextTimes = signal<number[]>([]);
 
   readonly statusOptions = [
     { label: '开启', value: 1 },
     { label: '暂停', value: 2 },
   ];
-
-  readonly pagination = signal({
-    current: 1,
-    pageSize: 10,
-    total: 0,
-    showJumper: true,
-  });
 
   readonly columns: TableColumn[] = [
     { colKey: 'name', title: '任务名称', width: 200, ellipsis: true },
@@ -296,78 +269,20 @@ export class InfraJobListComponent implements OnInit {
     { colKey: 'op', title: '操作', width: 240, fixed: 'right' },
   ];
 
-  ngOnInit(): void {
-    void this.load();
+  override emptyForm(): JobForm {
+    return { ...EMPTY_FORM };
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const result = await firstValueFrom(
-        this.http.get<ApiResult<PageResult<JobRow>>>('/admin-api/infra/job/page', {
-          params: {
-            pageNo: this.pageNo(),
-            pageSize: this.pageSize(),
-            name: this.queryName().trim(),
-            handlerName: this.queryHandlerName().trim(),
-            ...(this.queryStatus() == null ? {} : { status: this.queryStatus()! }),
-          },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '加载失败');
-      this.rows.set(result.data.list ?? []);
-      this.total.set(result.data.total ?? 0);
-      this.syncPagination();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '加载定时任务失败');
-    } finally {
-      this.loading.set(false);
-    }
+  protected override queryParams() {
+    return {
+      name: this.queryName().trim(),
+      handlerName: this.queryHandlerName().trim(),
+      status: this.queryStatus(),
+    };
   }
 
-  search(): void {
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  reset(): void {
-    this.queryName.set('');
-    this.queryHandlerName.set('');
-    this.queryStatus.set(null);
-    this.pageNo.set(1);
-    void this.load();
-  }
-
-  onQueryStatusChange(value: SelectSingleValue | SelectMultipleValue): void {
-    const single = Array.isArray(value) ? value[0] : value;
-    this.queryStatus.set(single == null || single === '' ? null : Number(single));
-  }
-
-  patchForm<K extends keyof JobForm>(key: K, value: JobForm[K]): void {
-    this.form.update((current) => ({ ...current, [key]: value }));
-  }
-
-  patchNumber(key: 'retryCount' | 'retryInterval' | 'monitorTimeout', value: InputNumberValue): void {
-    const parsed = Number(value);
-    this.patchForm(key, Number.isFinite(parsed) ? parsed : 0);
-  }
-
-  nextTimesText(): string {
-    return this.nextTimes()
-      .map((time) => new Date(time).toLocaleString('zh-CN'))
-      .join('，');
-  }
-
-  openCreate(): void {
-    this.editingId.set(null);
-    this.nextTimes.set([]);
-    this.form.set({ ...EMPTY_FORM });
-    this.dialogVisible.set(true);
-  }
-
-  edit(row: JobRow): void {
-    this.editingId.set(row.id);
-    this.form.set({
+  toForm(row: JobRow): JobForm {
+    return {
       name: row.name ?? '',
       handlerName: row.handlerName ?? '',
       handlerParam: row.handlerParam ?? '',
@@ -375,9 +290,45 @@ export class InfraJobListComponent implements OnInit {
       retryCount: row.retryCount ?? 0,
       retryInterval: row.retryInterval ?? 0,
       monitorTimeout: row.monitorTimeout ?? 0,
-    });
+    };
+  }
+
+  protected override toPayload(form: JobForm): Record<string, unknown> {
+    return {
+      name: form.name.trim(),
+      handlerName: form.handlerName.trim(),
+      handlerParam: form.handlerParam.trim(),
+      cronExpression: form.cronExpression.trim(),
+      retryCount: form.retryCount,
+      retryInterval: form.retryInterval,
+      monitorTimeout: form.monitorTimeout,
+    };
+  }
+
+  protected override validateForm(form: JobForm): string | null {
+    return form.name.trim() && form.handlerName.trim() && form.cronExpression.trim()
+      ? null
+      : '任务名称、处理器与 CRON 表达式不能为空';
+  }
+
+  protected override resetQuery(): void {
+    this.queryName.set('');
+    this.queryHandlerName.set('');
+    this.queryStatus.set(null);
+  }
+
+  protected override async fetchDetail(row: JobRow): Promise<JobRow> {
+    return row;
+  }
+
+  override openCreate(): void {
     this.nextTimes.set([]);
-    this.dialogVisible.set(true);
+    super.openCreate();
+  }
+
+  override async edit(row: JobRow): Promise<void> {
+    this.nextTimes.set([]);
+    await super.edit(row);
     void this.loadNextTimes(row.id);
   }
 
@@ -394,40 +345,18 @@ export class InfraJobListComponent implements OnInit {
     }
   }
 
-  async save(): Promise<void> {
-    const form = this.form();
-    if (!form.name.trim() || !form.handlerName.trim() || !form.cronExpression.trim()) {
-      this.message.warning('任务名称、处理器与 CRON 表达式不能为空');
-      return;
-    }
-    this.saving.set(true);
-    try {
-      const payload = {
-        name: form.name.trim(),
-        handlerName: form.handlerName.trim(),
-        handlerParam: form.handlerParam.trim(),
-        cronExpression: form.cronExpression.trim(),
-        retryCount: form.retryCount,
-        retryInterval: form.retryInterval,
-        monitorTimeout: form.monitorTimeout,
-        ...(this.editingId() == null ? {} : { id: this.editingId() }),
-      };
-      const result = this.editingId()
-        ? await firstValueFrom(
-            this.http.put<ApiResult<boolean>>('/admin-api/infra/job/update', payload),
-          )
-        : await firstValueFrom(
-            this.http.post<ApiResult<number>>('/admin-api/infra/job/create', payload),
-          );
-      if (result.code !== 0) throw new Error(result.msg ?? '保存失败');
-      this.message.success(this.editingId() ? '任务已更新' : '任务已创建');
-      this.dialogVisible.set(false);
-      await this.load();
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '保存定时任务失败');
-    } finally {
-      this.saving.set(false);
-    }
+  nextTimesText(): string {
+    return this.nextTimes()
+      .map((time) => new Date(time).toLocaleString('zh-CN'))
+      .join('，');
+  }
+
+  patchNumber(
+    key: 'retryCount' | 'retryInterval' | 'monitorTimeout',
+    value: InputNumberValue,
+  ): void {
+    const parsed = Number(value);
+    this.patchForm(key, Number.isFinite(parsed) ? parsed : 0);
   }
 
   async toggleStatus(row: JobRow, value: SwitchValue): Promise<void> {
@@ -441,7 +370,7 @@ export class InfraJobListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '状态修改失败');
       this.message.success(status === 1 ? '任务已开启' : '任务已暂停');
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '修改任务状态失败');
+      this.message.error(this.errorText(error, '修改任务状态失败'));
     } finally {
       await this.load();
     }
@@ -470,47 +399,9 @@ export class InfraJobListComponent implements OnInit {
       if (result.code !== 0) throw new Error(result.msg ?? '执行失败');
       this.message.success('任务已触发执行');
       this.triggerVisible.set(false);
-    } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '触发任务失败');
-    }
-  }
-
-  askDelete(row: JobRow): void {
-    this.pendingRow.set(row);
-    this.deleteVisible.set(true);
-  }
-
-  async confirmDelete(): Promise<void> {
-    const row = this.pendingRow();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/infra/job/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '删除失败');
-      this.message.success('任务已删除');
-      this.deleteVisible.set(false);
       this.pendingRow.set(null);
-      await this.load();
     } catch (error) {
-      this.message.error(error instanceof Error ? error.message : '删除定时任务失败');
+      this.message.error(this.errorText(error, '触发任务失败'));
     }
-  }
-
-  onPageChange(event: TablePageChangeEvent): void {
-    this.pageNo.set(event.pageInfo.current);
-    this.pageSize.set(event.pageInfo.pageSize);
-    void this.load();
-  }
-
-  private syncPagination(): void {
-    this.pagination.set({
-      current: this.pageNo(),
-      pageSize: this.pageSize(),
-      total: this.total(),
-      showJumper: true,
-    });
   }
 }
