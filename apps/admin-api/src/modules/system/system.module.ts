@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { TenantValidator } from '../../framework/tenant/tenant-validator';
+import { AuthQrcodeService } from './auth/auth-qrcode.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { AreaController } from './area/area.controller';
@@ -38,6 +39,7 @@ import { OAuth2TokenController } from './oauth2/oauth2-token.controller';
 import { OAuth2TokenService } from './oauth2/oauth2-token.service';
 import { SmsChannelController } from './sms/sms-channel.controller';
 import { SmsChannelService } from './sms/sms-channel.service';
+import { SmsCodeService } from './sms/sms-code.service';
 import { SmsLogController } from './sms/sms-log.controller';
 import { SmsLogService } from './sms/sms-log.service';
 import { SmsTemplateController } from './sms/sms-template.controller';
@@ -55,6 +57,7 @@ import { TenantController } from './tenant/tenant.controller';
 import { TenantPackageController } from './tenant/tenant-package.controller';
 import { TenantPackageService } from './tenant/tenant-package.service';
 import { TenantService } from './tenant/tenant.service';
+import { UserProfileController } from './user/user-profile.controller';
 import { UserController } from './user/user.controller';
 import { UserService } from './user/user.service';
 
@@ -68,6 +71,7 @@ import { UserService } from './user/user.service';
     MenuController,
     PermissionController,
     UserController,
+    UserProfileController,
     DeptController,
     PostController,
     DictTypeController,
@@ -122,6 +126,8 @@ import { UserService } from './user/user.service';
     SmsChannelService,
     SmsTemplateService,
     SmsLogService,
+    SmsCodeService,
+    AuthQrcodeService,
   ],
   exports: [
     TenantService,
@@ -155,6 +161,8 @@ import { UserService } from './user/user.service';
     SmsChannelService,
     SmsTemplateService,
     SmsLogService,
+    SmsCodeService,
+    AuthQrcodeService,
   ],
 })
 export class SystemModule {}

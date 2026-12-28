@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Injectable } from '@nestjs/common';
 import { Prisma, type system_social_client } from '@prisma/client';
 
@@ -115,6 +117,47 @@ export class SocialClientService {
       }),
     ]);
     return new PageResult(list, total);
+  }
+
+  /**
+   * 生成社交授权地址，对应芋道 SocialClientServiceImpl#getAuthorizeUrl。
+   * 当前按常见平台规则直接拼接授权地址（不依赖 JustAuth SDK）。
+   */
+  async getAuthorizeUrl(
+    socialType: number,
+    userType: number,
+    redirectUri: string,
+  ): Promise<string> {
+    const client = await this.prisma.client.system_social_client.findFirst({
+      where: { social_type: socialType, user_type: userType },
+    });
+    if (!client || client.status !== 0) {
+      throw exception(SystemErrorCodeConstants.SOCIAL_CLIENT_NOT_EXISTS);
+    }
+    const state = randomUUID().replaceAll('-', '');
+    const clientId = encodeURIComponent(client.client_id);
+    const redirect = encodeURIComponent(redirectUri);
+    switch (socialType) {
+      case SocialTypeEnum.GITEE:
+        return `https://gitee.com/oauth/authorize?response_type=code&client_id=${clientId}&redirect_uri=${redirect}&state=${state}`;
+      case SocialTypeEnum.DINGTALK:
+        return `https://login.dingtalk.com/oauth2/auth?redirect_uri=${redirect}&response_type=code&client_id=${clientId}&scope=openid&state=${state}&prompt=consent`;
+      case SocialTypeEnum.WECHAT_ENTERPRISE:
+        return `https://open.weixin.qq.com/connect/oauth2/authorize?appid=${clientId}&redirect_uri=${redirect}&response_type=code&scope=snsapi_base&state=${state}#wechat_redirect`;
+      case SocialTypeEnum.WECHAT_MP:
+        return `https://open.weixin.qq.com/connect/oauth2/authorize?appid=${clientId}&redirect_uri=${redirect}&response_type=code&scope=snsapi_userinfo&state=${state}#wechat_redirect`;
+      case SocialTypeEnum.WECHAT_OPEN:
+        return `https://open.weixin.qq.com/connect/qrconnect?appid=${clientId}&redirect_uri=${redirect}&response_type=code&scope=snsapi_login&state=${state}#wechat_redirect`;
+      case SocialTypeEnum.QQ:
+        return `https://graph.qq.com/oauth2.0/authorize?response_type=code&client_id=${clientId}&redirect_uri=${redirect}&state=${state}`;
+      case SocialTypeEnum.WEIBO:
+        return `https://api.weibo.com/oauth2/authorize?response_type=code&client_id=${clientId}&redirect_uri=${redirect}&state=${state}`;
+      default:
+        throw exception(
+          SystemErrorCodeConstants.SOCIAL_USER_AUTH_FAILURE,
+          '暂不支持该社交平台的网页授权',
+        );
+    }
   }
 
   private validateSocialClientFields(reqVO: SocialClientSaveReqDto): void {

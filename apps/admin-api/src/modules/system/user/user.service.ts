@@ -57,9 +57,95 @@ export class UserService {
     });
   }
 
+  /** 根据手机号获得用户 */
+  async getUserByMobile(mobile: string): Promise<system_users | null> {
+    return this.prisma.client.system_users.findFirst({ where: { mobile } });
+  }
+
   /** 根据编号获得用户 */
   async getUser(id: bigint): Promise<system_users | null> {
     return this.prisma.client.system_users.findFirst({ where: { id } });
+  }
+
+  /** 注册用户，对应芋道 AdminUserServiceImpl#registerUser */
+  async registerUser(
+    username: string,
+    nickname: string,
+    password: string,
+  ): Promise<system_users> {
+    const config = await this.prisma.client.infra_config.findFirst({
+      where: { config_key: 'system.user.register-enabled' },
+    });
+    if (config?.value !== 'true') {
+      throw exception(SystemErrorCodeConstants.USER_REGISTER_DISABLED);
+    }
+    await this.tenantService.handleTenantInfo(async (tenant) => {
+      const count = await this.prisma.client.system_users.count();
+      if (count >= tenant.account_count) {
+        throw exception(SystemErrorCodeConstants.USER_COUNT_MAX, tenant.account_count);
+      }
+    });
+    await this.validateUsernameUnique(null, username);
+    const encodedPassword = await this.encodePassword(password);
+    return this.prisma.client.system_users.create({
+      data: {
+        username,
+        nickname,
+        password: encodedPassword,
+        email: '',
+        mobile: '',
+        sex: 0,
+        avatar: '',
+        status: CommonStatusEnum.ENABLE,
+      },
+    });
+  }
+
+  /** 修改用户个人资料，对应芋道 AdminUserServiceImpl#updateUserProfile */
+  async updateUserProfile(
+    id: bigint,
+    reqVO: {
+      nickname?: string;
+      email?: string;
+      mobile?: string;
+      sex?: number;
+      avatar?: string;
+    },
+  ): Promise<void> {
+    await this.validateUserExists(id);
+    await this.validateEmailUnique(id, reqVO.email);
+    await this.validateMobileUnique(id, reqVO.mobile);
+    const data: Prisma.system_usersUpdateManyMutationInput = { update_time: new Date() };
+    if (reqVO.nickname !== undefined && reqVO.nickname !== null) {
+      data.nickname = reqVO.nickname;
+    }
+    if (reqVO.email !== undefined && reqVO.email !== null) {
+      data.email = reqVO.email;
+    }
+    if (reqVO.mobile !== undefined && reqVO.mobile !== null) {
+      data.mobile = reqVO.mobile;
+    }
+    if (reqVO.sex !== undefined && reqVO.sex !== null) {
+      data.sex = reqVO.sex;
+    }
+    if (reqVO.avatar !== undefined && reqVO.avatar !== null) {
+      data.avatar = reqVO.avatar;
+    }
+    await this.prisma.client.system_users.updateMany({ where: { id }, data });
+  }
+
+  /** 用户修改密码（校验旧密码），对应芋道 AdminUserServiceImpl#updateUserPassword(id, reqVO) */
+  async updateUserPasswordByOld(
+    id: bigint,
+    oldPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const user = await this.validateUserExists(id);
+    const matched = await this.isPasswordMatch(oldPassword, user!.password);
+    if (!matched) {
+      throw exception(SystemErrorCodeConstants.USER_PASSWORD_FAILED);
+    }
+    await this.updateUserPassword(id, newPassword);
   }
 
   /** 校验明文密码与加密密码是否匹配 */

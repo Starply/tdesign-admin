@@ -107,6 +107,25 @@ export class SocialUserService {
     });
   }
 
+  /** 按授权码获得社交用户及绑定的用户编号，对应芋道 SocialUserServiceImpl#getSocialUserByCode */
+  async getSocialUserByCode(
+    userType: number,
+    socialType: number,
+    code: string,
+    state: string,
+  ): Promise<{ socialUser: system_social_user; userId: bigint | null } | null> {
+    const socialUser = await this.prisma.client.system_social_user.findFirst({
+      where: { type: socialType, code, state },
+    });
+    if (!socialUser) {
+      return null;
+    }
+    const bind = await this.prisma.client.system_social_user_bind.findFirst({
+      where: { user_type: userType, social_user_id: socialUser.id },
+    });
+    return { socialUser, userId: bind ? bind.user_id : null };
+  }
+
   /** 取消社交绑定 */
   async unbindSocialUser(
     userId: bigint,

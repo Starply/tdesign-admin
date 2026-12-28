@@ -5,16 +5,80 @@ import { RequestContext } from '../../common/context/request-context';
 interface ModelMeta {
   hasTenantId: boolean;
   hasDeleted: boolean;
+  hasCreateTime: boolean;
+  hasUpdateTime: boolean;
 }
 
-/** 从 Prisma DMMF 中读取每个模型是否包含 tenant_id / deleted 字段 */
+/** 从 Prisma DMMF 中读取每个模型是否包含 tenant_id / deleted / 审计时间字段 */
 const MODEL_META = new Map<string, ModelMeta>();
 for (const model of Prisma.dmmf.datamodel.models) {
   const fields = new Set(model.fields.map((field) => field.name));
   MODEL_META.set(model.name, {
     hasTenantId: fields.has('tenant_id'),
     hasDeleted: fields.has('deleted'),
+    hasCreateTime: fields.has('create_time'),
+    hasUpdateTime: fields.has('update_time'),
   });
+}
+
+/**
+ * 对齐芋道 MyBatis-Plus MetaObjectHandler：写入时自动填充 create_time / update_time。
+ * Prisma 对 @default(now()) 使用 UTC 生成值，不会经过代理层的 +8 小时平移，需显式补上 Date。
+ */
+function withAuditTimes(meta: ModelMeta, operation: string, args: unknown[]): unknown[] {
+  if (!meta.hasCreateTime && !meta.hasUpdateTime) {
+    return args;
+  }
+  const now = new Date();
+  const fillCreate = (data: Record<string, unknown>): Record<string, unknown> => {
+    const result = { ...data };
+    if (meta.hasCreateTime && result.create_time === undefined) {
+      result.create_time = now;
+    }
+    if (meta.hasUpdateTime && result.update_time === undefined) {
+      result.update_time = now;
+    }
+    return result;
+  };
+  const fillUpdate = (data: unknown): unknown => {
+    if (!meta.hasUpdateTime || data === null || typeof data !== 'object' || Array.isArray(data)) {
+      return data;
+    }
+    const record = data as Record<string, unknown>;
+    return record.update_time === undefined ? { ...record, update_time: now } : data;
+  };
+
+  switch (operation) {
+    case 'create':
+    case 'createMany': {
+      const input = { ...((args[0] as Record<string, unknown>) ?? {}) };
+      const data = input.data;
+      if (Array.isArray(data)) {
+        input.data = data.map((item) =>
+          fillCreate((item as Record<string, unknown>) ?? {}),
+        );
+      } else if (data !== null && typeof data === 'object') {
+        input.data = fillCreate(data as Record<string, unknown>);
+      }
+      return [input, ...args.slice(1)];
+    }
+    case 'update':
+    case 'updateMany': {
+      const input = { ...((args[0] as Record<string, unknown>) ?? {}) };
+      input.data = fillUpdate(input.data);
+      return [input, ...args.slice(1)];
+    }
+    case 'upsert': {
+      const input = { ...((args[0] as Record<string, unknown>) ?? {}) };
+      if (input.create !== null && typeof input.create === 'object') {
+        input.create = fillCreate(input.create as Record<string, unknown>);
+      }
+      input.update = fillUpdate(input.update);
+      return [input, ...args.slice(1)];
+    }
+    default:
+      return args;
+  }
 }
 
 function isEmptyObject(value: unknown): boolean {
@@ -172,8 +236,9 @@ function wrapModelDelegate<T extends object>(modelName: string, delegate: T, ten
       }
       return (...args: unknown[]) => {
         const scopedArgs = scopeArgs(meta, String(property), args, tenantEnabled);
+        const auditedArgs = withAuditTimes(meta, String(property), scopedArgs);
         // 写入前将 Date 平移为 Asia/Shanghai 本地时间，读取结果再平移回真实时间戳
-        const writeArgs = shiftDates(scopedArgs, MYSQL_DATETIME_OFFSET_MS) as unknown[];
+        const writeArgs = shiftDates(auditedArgs, MYSQL_DATETIME_OFFSET_MS) as unknown[];
         const result = value.apply(target, writeArgs);
         if (result && typeof result.then === 'function') {
           return result.then((res: unknown) => shiftDates(res, -MYSQL_DATETIME_OFFSET_MS));

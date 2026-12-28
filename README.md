@@ -59,8 +59,10 @@
 - 认证守卫：从 `Authorization: Bearer` / `token` 解析访问令牌，优先读取 Redis `oauth2_access_token:{token}`，缺失时回源 MySQL 令牌表；`@PermitAll()` 免登录；
 - 多租户守卫：`tenant-id` 解析、登录用户租户回填、越权校验、`@TenantIgnore()` 忽略；已接入租户合法性校验（不存在 / 禁用 / 过期）；
 - 数据层作用域：Prisma 代理自动追加 `deleted = false` 与当前 `tenant_id` 条件，新增自动补全 `tenant_id`，支持 `RequestContext.runWithoutTenant` / `runWithTenant` / `runWithDeleted` 与交互式事务；同时将 MySQL DATETIME 按 `Asia/Shanghai (+08:00)` 与 Java `LocalDateTime` 对齐读写；
-- system 模块（认证 + 核心模块 + 租户/部门/岗位已完成）：
+- system 模块（认证 + 核心模块 + 租户/部门/岗位 + 个人中心与认证扩展已完成）：
   - 认证闭环：`POST /system/auth/login`、`logout`、`refresh-token`、`GET /system/auth/get-permission-info`；
+  - 认证扩展：`POST /system/auth/register`（读取 `system.user.register-enabled` 注册开关与租户配额）、`send-sms-code`、`sms-login`、`reset-password`、`GET /system/auth/social-auth-redirect`、`POST /system/auth/social-login`、`POST /system/auth/create-qrcode`、`confirm-qrcode`、`qrcode-login`；短信验证码服务（场景/频率/每日上限/每 IP 限流/校验次数限制、Redis Lua 计数、写短信日志，本地 begin/end-code 均为 `9999`）；扫码登录 Redis Hash 结构与 Java 一致（TTL 180 秒，Lua 原子创建/确认/轮询）；
+  - 个人中心：`GET /system/user/profile/get`（含角色/部门/岗位精简信息）、`PUT /system/user/profile/update`、`PUT /system/user/profile/update-password`；
   - 权限分配：`/system/permission/list-role-menus`、`assign-role-menu`、`assign-role-data-scope`、`list-user-roles`、`assign-user-role`；
   - 角色：分页/列表/详情/新增/修改/删除/批量删除/导出 Excel；
   - 菜单：列表（按租户套餐过滤）/精简列表/详情/新增/修改/删除/批量删除；
@@ -81,7 +83,7 @@
 - 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，各业务控制器已按 Java 端注解接入；权限变更后清理与 Java 端共用的 Spring Cache 键；
 - Swagger：`/swagger-ui`、`/v3/api-docs`；启用 `@nestjs/swagger` CLI 插件从 DTO 与注释自动生成 Schema，全局注入 Bearer 认证与 `tenant-id` 请求头，支持授权信息持久化；
 - 其他：Redis 服务封装、请求访问日志、健康检查 `/admin-api/health`；
-- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；个人中心、认证扩展（验证码、扫码、短信/社交/注册登录、SSO 授权页接口）、数据权限插件及 infra 模块随后续批次迁移。
+- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；AJ-Captcha 验证码、短信回调、app 端接口、数据权限插件及 infra 模块随后续批次迁移。
 
 ## 快速开始
 
@@ -133,7 +135,7 @@ tdesign-admin/
 | 短信模板新增/编辑 | 后端 create/update 返回「系统异常」（500） | 页面如实提示后端错误，列表、编辑弹窗与渠道下拉正常 |
 | 文件上传 | 依赖当前主文件配置；本机 S3（RustFS）未启动时会失败 | 上传失败时展示后端真实错误 |
 | 登录图片验证码 | 本地后端配置 `yudao.captcha.enable=false` | 未渲染滑块组件，登录/注册/短信请求预留 `captchaVerification` 字段 |
-| 用户注册 | 本地 `/system/auth/register` 返回「系统异常」 | 注册表单校验与接口已按真实后端对接，错误原样提示 |
+| 用户注册 | 后端 `system.user.register-enabled` 控制开关，默认开启 | 注册表单校验与接口已按真实后端对接，错误原样提示 |
 | 社交登录回调 | 后端可生成企业微信/钉钉授权地址，真实回调需第三方平台配置 | 已实现授权跳转与 `/social-login` 回调绑定页 |
 
 ## 回归验证记录

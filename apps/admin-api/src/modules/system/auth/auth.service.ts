@@ -19,9 +19,22 @@ import { MenuService } from '../menu/menu.service';
 import { OAuth2TokenService } from '../oauth2/oauth2-token.service';
 import { PermissionService } from '../permission/permission.service';
 import { RoleService } from '../role/role.service';
+import { SmsCodeService } from '../sms/sms-code.service';
+import { SocialClientService } from '../social/social-client.service';
+import { SocialUserService } from '../social/social-user.service';
 import { SystemErrorCodeConstants } from '../system-error-code.constants';
 import { UserService } from '../user/user.service';
-import type { AuthLoginReqDto } from './dto/auth.dto';
+import { AuthQrcodeService } from './auth-qrcode.service';
+import type {
+  AuthLoginReqDto,
+  AuthQrcodeConfirmReqDto,
+  AuthQrcodePollReqDto,
+  AuthRegisterReqDto,
+  AuthResetPasswordReqDto,
+  AuthSmsLoginReqDto,
+  AuthSmsSendReqDto,
+  AuthSocialLoginReqDto,
+} from './dto/auth.dto';
 
 /** 登录响应，对应芋道 AuthLoginRespVO */
 export interface AuthLoginRespVo {
@@ -81,6 +94,10 @@ export class AuthService {
     private readonly permissionService: PermissionService,
     private readonly roleService: RoleService,
     private readonly menuService: MenuService,
+    private readonly smsCodeService: SmsCodeService,
+    private readonly authQrcodeService: AuthQrcodeService,
+    private readonly socialUserService: SocialUserService,
+    private readonly socialClientService: SocialClientService,
   ) {}
 
   /** 账号密码登录 */
@@ -92,13 +109,134 @@ export class AuthService {
         req.captchaVerification ? '验证码服务未接入' : '验证码不能为空',
       );
     }
-    // 登录并绑定社交用户的能力随社交模块迁移
-    if (req.socialType !== undefined && req.socialType !== null) {
-      throw exception0(GlobalErrorCodeConstants.NOT_IMPLEMENTED.code, '社交绑定登录暂未迁移');
-    }
 
     const user = await this.authenticate(req.username, req.password);
+    // 如果 socialType 非空，说明需要绑定社交用户
+    if (req.socialType !== undefined && req.socialType !== null) {
+      await this.socialUserService.bindSocialUser(
+        user.id,
+        UserTypeEnum.ADMIN,
+        req.socialType,
+        req.socialCode ?? '',
+        req.socialState,
+      );
+    }
     return this.createTokenAfterLoginSuccess(user, req.username, LoginLogTypeEnum.LOGIN_USERNAME);
+  }
+
+  /** 用户注册，对应芋道 AdminAuthServiceImpl#register */
+  async register(req: AuthRegisterReqDto): Promise<AuthLoginRespVo> {
+    if (this.config.captchaEnabled) {
+      throw exception(
+        SystemErrorCodeConstants.AUTH_REGISTER_CAPTCHA_CODE_ERROR,
+        req.captchaVerification ? '验证码服务未接入' : '验证码不能为空',
+      );
+    }
+    const user = await this.userService.registerUser(req.username, req.nickname, req.password);
+    return this.createTokenAfterLoginSuccess(user, req.username, LoginLogTypeEnum.LOGIN_USERNAME);
+  }
+
+  /** 发送短信验证码，对应芋道 AdminAuthServiceImpl#sendSmsCode */
+  async sendSmsCode(req: AuthSmsSendReqDto): Promise<boolean> {
+    // 重置密码场景，需要校验图形验证码（本地默认关闭）
+    if (req.scene === 23 && this.config.captchaEnabled) {
+      throw exception(
+        SystemErrorCodeConstants.AUTH_REGISTER_CAPTCHA_CODE_ERROR,
+        req.captchaVerification ? '验证码服务未接入' : '验证码不能为空',
+      );
+    }
+    if (!(await this.userService.getUserByMobile(req.mobile))) {
+      throw exception(SystemErrorCodeConstants.AUTH_MOBILE_NOT_EXISTS);
+    }
+    const ctx = this.buildRequestInfo();
+    await this.smsCodeService.sendSmsCode(req.mobile, req.scene, ctx.userIp);
+    return true;
+  }
+
+  /** 短信验证码登录，对应芋道 AdminAuthServiceImpl#smsLogin */
+  async smsLogin(req: AuthSmsLoginReqDto): Promise<AuthLoginRespVo> {
+    const ctx = this.buildRequestInfo();
+    await this.smsCodeService.useSmsCode(req.mobile, req.code, 21, ctx.userIp);
+    const user = await this.userService.getUserByMobile(req.mobile);
+    if (!user) {
+      throw exception(SystemErrorCodeConstants.USER_NOT_EXISTS);
+    }
+    return this.createTokenAfterLoginSuccess(user, req.mobile, LoginLogTypeEnum.LOGIN_MOBILE);
+  }
+
+  /** 重置密码，对应芋道 AdminAuthServiceImpl#resetPassword */
+  async resetPassword(req: AuthResetPasswordReqDto): Promise<boolean> {
+    const user = await this.userService.getUserByMobile(req.mobile);
+    if (!user) {
+      throw exception(SystemErrorCodeConstants.USER_MOBILE_NOT_EXISTS);
+    }
+    const ctx = this.buildRequestInfo();
+    await this.smsCodeService.useSmsCode(req.mobile, req.code, 23, ctx.userIp);
+    await this.userService.updateUserPassword(user.id, req.password);
+    return true;
+  }
+
+  /** 社交快捷登录，对应芋道 AdminAuthServiceImpl#socialLogin */
+  async socialLogin(req: AuthSocialLoginReqDto): Promise<AuthLoginRespVo> {
+    const socialUser = await this.socialUserService.getSocialUserByCode(
+      UserTypeEnum.ADMIN,
+      req.type,
+      req.code,
+      req.state,
+    );
+    if (!socialUser || socialUser.userId === null) {
+      throw exception(SystemErrorCodeConstants.AUTH_THIRD_LOGIN_NOT_BIND);
+    }
+    const user = await this.userService.getUser(socialUser.userId);
+    if (!user) {
+      throw exception(SystemErrorCodeConstants.USER_NOT_EXISTS);
+    }
+    return this.createTokenAfterLoginSuccess(
+      user,
+      user.username,
+      LoginLogTypeEnum.LOGIN_SOCIAL,
+    );
+  }
+
+  /** 生成社交授权地址，对应芋道 AdminAuthServiceImpl#socialAuthRedirect */
+  async socialAuthRedirect(type: number, redirectUri: string): Promise<string> {
+    return this.socialClientService.getAuthorizeUrl(type, UserTypeEnum.ADMIN, redirectUri);
+  }
+
+  /** 创建扫码登录二维码 */
+  async createQrcode() {
+    return this.authQrcodeService.createAuthQrcode();
+  }
+
+  /** 确认扫码登录 */
+  async confirmQrcode(req: AuthQrcodeConfirmReqDto): Promise<boolean> {
+    const userId = RequestContext.getLoginUserId();
+    if (userId === undefined) {
+      throw new ServiceException(
+        GlobalErrorCodeConstants.UNAUTHORIZED.code,
+        GlobalErrorCodeConstants.UNAUTHORIZED.msg,
+      );
+    }
+    await this.authQrcodeService.confirmAuthQrcode(req.qrcodeId, userId);
+    return true;
+  }
+
+  /** 扫码登录轮询，对应芋道 AdminAuthServiceImpl#qrcodeLogin */
+  async qrcodeLogin(req: AuthQrcodePollReqDto) {
+    const result = await this.authQrcodeService.pollAuthQrcode(req.qrcodeId, req.secret);
+    if (result.status === 0 || result.userId === null) {
+      return { status: 0 };
+    }
+    const user = await this.userService.getUser(result.userId);
+    if (!user) {
+      throw exception(SystemErrorCodeConstants.USER_NOT_EXISTS);
+    }
+    const login = await this.createTokenAfterLoginSuccess(
+      user,
+      user.username,
+      LoginLogTypeEnum.LOGIN_QRCODE,
+    );
+    return { status: 1, login };
   }
 
   /** 校验账号与密码，失败时记录登录日志 */

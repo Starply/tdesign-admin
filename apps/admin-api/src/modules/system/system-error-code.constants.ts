@@ -113,6 +113,16 @@ export const SystemErrorCodeConstants = {
   SMS_SEND_MOBILE_TEMPLATE_PARAM_MISS: new ErrorCode(1_002_013_001, '模板参数({})缺失'),
   SMS_SEND_TEMPLATE_NOT_EXISTS: new ErrorCode(1_002_013_002, '短信模板不存在'),
 
+  // ========== 短信验证码 1-002-014-000 ==========
+  SMS_CODE_NOT_FOUND: new ErrorCode(1_002_014_000, '验证码不存在'),
+  SMS_CODE_EXPIRED: new ErrorCode(1_002_014_001, '验证码已过期'),
+  SMS_CODE_USED: new ErrorCode(1_002_014_002, '验证码已使用'),
+  SMS_CODE_EXCEED_SEND_MAXIMUM_QUANTITY_PER_DAY: new ErrorCode(1_002_014_004, '超过每日短信发送数量'),
+  SMS_CODE_SEND_TOO_FAST: new ErrorCode(1_002_014_005, '短信发送过于频繁'),
+  SMS_CODE_EXCEED_VALIDATE_MAXIMUM_QUANTITY: new ErrorCode(1_002_014_006, '验证码错误次数过多，请重新获取'),
+  SMS_CODE_EXCEED_SEND_MAXIMUM_QUANTITY_PER_IP_PER_DAY: new ErrorCode(1_002_014_007, '超过当前 IP 每日短信发送数量'),
+  SMS_CODE_EXCEED_SEND_MAXIMUM_QUANTITY_PER_IP_PER_HOUR: new ErrorCode(1_002_014_008, '超过当前 IP 每小时短信发送数量'),
+
   // ========== 社交用户 1-002-018-000 ==========
   SOCIAL_USER_AUTH_FAILURE: new ErrorCode(1_002_018_000, '社交授权失败，原因是：{}'),
   SOCIAL_USER_NOT_FOUND: new ErrorCode(1_002_018_001, '社交授权失败，找不到对应的用户'),

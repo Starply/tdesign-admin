@@ -158,7 +158,27 @@ export class SmsTemplateService {
    * 当前未接入短信平台 SDK，仅写入发送日志（sendStatus=INIT/IGNORE），不做实际投递。
    */
   async sendSms(reqVO: SmsTemplateSendReqDto): Promise<bigint> {
-    const template = await this.getSmsTemplateByCode(reqVO.templateCode);
+    if (!reqVO.mobile) {
+      throw exception(SystemErrorCodeConstants.SMS_SEND_MOBILE_NOT_EXISTS);
+    }
+    return this.sendSingleSms(
+      reqVO.mobile,
+      null,
+      2,
+      reqVO.templateCode,
+      reqVO.templateParams ?? {},
+    );
+  }
+
+  /** 发送单条短信，对应芋道 SmsSendServiceImpl#sendSingleSms */
+  async sendSingleSms(
+    mobile: string,
+    userId: bigint | null,
+    userType: number | null,
+    templateCode: string,
+    templateParams: Record<string, unknown>,
+  ): Promise<bigint> {
+    const template = await this.getSmsTemplateByCode(templateCode);
     if (!template) {
       throw exception(SystemErrorCodeConstants.SMS_SEND_TEMPLATE_NOT_EXISTS);
     }
@@ -166,10 +186,9 @@ export class SmsTemplateService {
     if (!channel) {
       throw exception(SystemErrorCodeConstants.SMS_CHANNEL_NOT_EXISTS);
     }
-    if (!reqVO.mobile) {
+    if (!mobile) {
       throw exception(SystemErrorCodeConstants.SMS_SEND_MOBILE_NOT_EXISTS);
     }
-    const templateParams = reqVO.templateParams ?? {};
     for (const key of this.parseJsonStringArray(template.params)) {
       const value = templateParams[key];
       if (value === undefined || value === null) {
@@ -181,9 +200,9 @@ export class SmsTemplateService {
       channel.status === CommonStatusEnum.ENABLE;
     const content = this.formatSmsTemplateContent(template.content, templateParams);
     return this.smsLogService.createSmsLog(
-      reqVO.mobile,
-      null,
-      2,
+      mobile,
+      userId,
+      userType,
       isSend,
       template,
       content,
