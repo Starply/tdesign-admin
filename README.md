@@ -74,10 +74,14 @@
   - 地区：中国省市区树（`area.csv`）与 IP 归属地查询（`ip2region.xdb`，返回 `江苏省 南京市` 等格式化地区名）；
   - 日志：登录日志分页/详情/导出（支持成功/失败筛选）、操作日志分页/详情/导出（填充操作人昵称与用户类型字典）；
   - 站内信：模板分页/详情/精简列表/新增/修改/删除/批量删除（自动解析 `{param}` 参数并清理 `notify_template*` 缓存）、发送站内信、站内信管理分页、我的站内信分页/标记已读/全部已读/未读列表与未读数量；
+  - OAuth2：客户端分页/详情/新增/修改/删除/批量删除（校验 clientId 唯一、附加信息 JSON、图标 URL，清理 `oauth_client*` 缓存）；令牌分页（仅未过期）与删除/批量删除（复用登出逻辑，日志类型 `LOGOUT_DELETE`）；
+  - 社交：社交客户端分页/详情/新增/修改/删除/批量删除（校验同用户类型+平台唯一、企业微信 agentId、支付宝 publicKey）；社交用户分页/详情、绑定/解绑、绑定列表（绑定仅命中本地缓存社交用户，第三方授权换取需后续接入 SDK）；
+  - 邮件：邮箱账号 CRUD/分页/精简列表（关联模板不可删、清理 `mail_account*` 缓存）、邮件模版 CRUD/分页/精简列表（自动解析标题与内容参数、清理 `mail_template*` 缓存）、发送邮件与邮件日志分页/详情（当前仅校验并写日志，`sendStatus=INIT/IGNORE`，不做实际 SMTP 投递）；
+  - 短信：短信渠道 CRUD/分页/精简列表（关联模板不可删）、短信模板 CRUD/分页/精简列表/导出（跳过 Java 的第三方模板远程校验）、发送短信与短信日志分页/详情/导出（当前仅校验并写日志，不做实际平台投递）；
 - 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，各业务控制器已按 Java 端注解接入；权限变更后清理与 Java 端共用的 Spring Cache 键；
 - Swagger：`/swagger-ui`、`/v3/api-docs`；启用 `@nestjs/swagger` CLI 插件从 DTO 与注释自动生成 Schema，全局注入 Bearer 认证与 `tenant-id` 请求头，支持授权信息持久化；
 - 其他：Redis 服务封装、请求访问日志、健康检查 `/admin-api/health`；
-- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；邮件/短信/OAuth2/社交/个人中心与认证扩展（验证码、扫码、短信、社交、注册登录）、数据权限插件及 infra 模块随后续批次迁移。
+- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；个人中心、认证扩展（验证码、扫码、短信/社交/注册登录、SSO 授权页接口）、数据权限插件及 infra 模块随后续批次迁移。
 
 ## 快速开始
 

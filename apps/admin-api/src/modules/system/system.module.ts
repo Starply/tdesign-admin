@@ -18,6 +18,12 @@ import { LoginLogController } from './logger/login-log.controller';
 import { LoginLogService } from './logger/login-log.service';
 import { OperateLogController } from './logger/operate-log.controller';
 import { OperateLogService } from './logger/operate-log.service';
+import { MailAccountController } from './mail/mail-account.controller';
+import { MailAccountService } from './mail/mail-account.service';
+import { MailLogController } from './mail/mail-log.controller';
+import { MailLogService } from './mail/mail-log.service';
+import { MailTemplateController } from './mail/mail-template.controller';
+import { MailTemplateService } from './mail/mail-template.service';
 import { MenuController } from './menu/menu.controller';
 import { MenuService } from './menu/menu.service';
 import { NoticeController } from './notice/notice.controller';
@@ -26,8 +32,20 @@ import { NotifyMessageController } from './notify/notify-message.controller';
 import { NotifyMessageService } from './notify/notify-message.service';
 import { NotifyTemplateController } from './notify/notify-template.controller';
 import { NotifyTemplateService } from './notify/notify-template.service';
+import { OAuth2ClientController } from './oauth2/oauth2-client.controller';
 import { OAuth2ClientService } from './oauth2/oauth2-client.service';
+import { OAuth2TokenController } from './oauth2/oauth2-token.controller';
 import { OAuth2TokenService } from './oauth2/oauth2-token.service';
+import { SmsChannelController } from './sms/sms-channel.controller';
+import { SmsChannelService } from './sms/sms-channel.service';
+import { SmsLogController } from './sms/sms-log.controller';
+import { SmsLogService } from './sms/sms-log.service';
+import { SmsTemplateController } from './sms/sms-template.controller';
+import { SmsTemplateService } from './sms/sms-template.service';
+import { SocialClientController } from './social/social-client.controller';
+import { SocialClientService } from './social/social-client.service';
+import { SocialUserController } from './social/social-user.controller';
+import { SocialUserService } from './social/social-user.service';
 import { PermissionController } from './permission/permission.controller';
 import { PermissionGuard } from './permission/permission.guard';
 import { PermissionService } from './permission/permission.service';
@@ -60,6 +78,16 @@ import { UserService } from './user/user.service';
     OperateLogController,
     NotifyTemplateController,
     NotifyMessageController,
+    OAuth2ClientController,
+    OAuth2TokenController,
+    SocialClientController,
+    SocialUserController,
+    MailAccountController,
+    MailTemplateController,
+    MailLogController,
+    SmsChannelController,
+    SmsTemplateController,
+    SmsLogController,
   ],
   providers: [
     TenantService,
@@ -84,6 +112,16 @@ import { UserService } from './user/user.service';
     OperateLogService,
     NotifyMessageService,
     NotifyTemplateService,
+    OAuth2ClientService,
+    OAuth2TokenService,
+    SocialClientService,
+    SocialUserService,
+    MailAccountService,
+    MailTemplateService,
+    MailLogService,
+    SmsChannelService,
+    SmsTemplateService,
+    SmsLogService,
   ],
   exports: [
     TenantService,
@@ -107,6 +145,16 @@ import { UserService } from './user/user.service';
     OperateLogService,
     NotifyMessageService,
     NotifyTemplateService,
+    OAuth2ClientService,
+    OAuth2TokenService,
+    SocialClientService,
+    SocialUserService,
+    MailAccountService,
+    MailTemplateService,
+    MailLogService,
+    SmsChannelService,
+    SmsTemplateService,
+    SmsLogService,
   ],
 })
 export class SystemModule {}

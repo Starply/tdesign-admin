@@ -99,6 +99,26 @@ export const SystemErrorCodeConstants = {
   // ========== 站内信发送 1-002-028-000 ==========
   NOTIFY_SEND_TEMPLATE_PARAM_MISS: new ErrorCode(1_002_028_000, '模板参数({})缺失'),
 
+  // ========== 短信渠道 1-002-011-000 ==========
+  SMS_CHANNEL_NOT_EXISTS: new ErrorCode(1_002_011_000, '短信渠道不存在'),
+  SMS_CHANNEL_DISABLE: new ErrorCode(1_002_011_001, '短信渠道不处于开启状态，不允许选择'),
+  SMS_CHANNEL_HAS_CHILDREN: new ErrorCode(1_002_011_002, '无法删除，该短信渠道还有短信模板'),
+
+  // ========== 短信模板 1-002-012-000 ==========
+  SMS_TEMPLATE_NOT_EXISTS: new ErrorCode(1_002_012_000, '短信模板不存在'),
+  SMS_TEMPLATE_CODE_DUPLICATE: new ErrorCode(1_002_012_001, '已经存在编码为【{}】的短信模板'),
+
+  // ========== 短信发送 1-002-013-000 ==========
+  SMS_SEND_MOBILE_NOT_EXISTS: new ErrorCode(1_002_013_000, '手机号不存在'),
+  SMS_SEND_MOBILE_TEMPLATE_PARAM_MISS: new ErrorCode(1_002_013_001, '模板参数({})缺失'),
+  SMS_SEND_TEMPLATE_NOT_EXISTS: new ErrorCode(1_002_013_002, '短信模板不存在'),
+
+  // ========== 社交用户 1-002-018-000 ==========
+  SOCIAL_USER_AUTH_FAILURE: new ErrorCode(1_002_018_000, '社交授权失败，原因是：{}'),
+  SOCIAL_USER_NOT_FOUND: new ErrorCode(1_002_018_001, '社交授权失败，找不到对应的用户'),
+  SOCIAL_CLIENT_NOT_EXISTS: new ErrorCode(1_002_018_210, '社交客户端不存在'),
+  SOCIAL_CLIENT_UNIQUE: new ErrorCode(1_002_018_211, '社交客户端已存在配置'),
+
   // ========== OAuth2 客户端 1-002-020-000 ==========
   OAUTH2_CLIENT_NOT_EXISTS: new ErrorCode(1_002_020_000, 'OAuth2 客户端不存在'),
   OAUTH2_CLIENT_EXISTS: new ErrorCode(1_002_020_001, 'OAuth2 客户端编号已存在'),
@@ -107,4 +127,16 @@ export const SystemErrorCodeConstants = {
   OAUTH2_CLIENT_SCOPE_OVER: new ErrorCode(1_002_020_004, '授权范围过大'),
   OAUTH2_CLIENT_REDIRECT_URI_NOT_MATCH: new ErrorCode(1_002_020_005, '无效 redirect_uri: {}'),
   OAUTH2_CLIENT_CLIENT_SECRET_ERROR: new ErrorCode(1_002_020_006, '无效 client_secret: {}'),
+
+  // ========== 邮箱账号 1-002-023-000 ==========
+  MAIL_ACCOUNT_NOT_EXISTS: new ErrorCode(1_002_023_000, '邮箱账号不存在'),
+  MAIL_ACCOUNT_RELATE_TEMPLATE_EXISTS: new ErrorCode(1_002_023_001, '无法删除，该邮箱账号还有邮件模板'),
+
+  // ========== 邮件模版 1-002-024-000 ==========
+  MAIL_TEMPLATE_NOT_EXISTS: new ErrorCode(1_002_024_000, '邮件模版不存在'),
+  MAIL_TEMPLATE_CODE_EXISTS: new ErrorCode(1_002_024_001, '邮件模版 code({}) 已存在'),
+
+  // ========== 邮件发送 1-002-025-000 ==========
+  MAIL_SEND_TEMPLATE_PARAM_MISS: new ErrorCode(1_002_025_000, '模板参数({})缺失'),
+  MAIL_SEND_MAIL_NOT_EXISTS: new ErrorCode(1_002_025_001, '邮箱不存在'),
 } as const;

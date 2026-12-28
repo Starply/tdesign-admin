@@ -118,16 +118,15 @@ export class AuthService {
   }
 
   /** 登出系统 */
-  async logout(token: string): Promise<void> {
+  async logout(
+    token: string,
+    logType: LoginLogTypeEnum = LoginLogTypeEnum.LOGOUT_SELF,
+  ): Promise<void> {
     const accessTokenDO = await this.oauth2TokenService.removeAccessToken(token);
     if (!accessTokenDO) {
       return;
     }
-    await this.createLogoutLog(
-      accessTokenDO.user_id,
-      accessTokenDO.user_type,
-      LoginLogTypeEnum.LOGOUT_SELF,
-    );
+    await this.createLogoutLog(accessTokenDO.user_id, accessTokenDO.user_type, logType);
   }
 
   /** 刷新令牌 */

@@ -3,13 +3,23 @@ import type {
   system_dict_data,
   system_dict_type,
   system_login_log,
+  system_mail_account,
+  system_mail_log,
+  system_mail_template,
   system_menu,
   system_notice,
   system_notify_message,
   system_notify_template,
+  system_oauth2_access_token,
+  system_oauth2_client,
   system_operate_log,
   system_post,
   system_role,
+  system_sms_channel,
+  system_sms_log,
+  system_sms_template,
+  system_social_client,
+  system_social_user,
   system_tenant,
   system_tenant_package,
   system_users,
@@ -338,6 +348,251 @@ export function parseJsonStringArray(value: string | null | undefined): string[]
   } catch {
     return [];
   }
+}
+
+/** 解析数据库中的 JSON 字符串数组字段，空值返回 null（对应 JacksonTypeHandler 对 null 的处理） */
+export function parseJsonStringArrayOrNull(value: string | null | undefined): string[] | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return parseJsonStringArray(value);
+}
+
+/** OAuth2 客户端响应，对应芋道 OAuth2ClientRespVO */
+export function toOAuth2ClientRespVo(client: system_oauth2_client) {
+  return {
+    id: client.id,
+    clientId: client.client_id,
+    secret: client.secret,
+    name: client.name,
+    logo: client.logo,
+    description: client.description,
+    status: client.status,
+    accessTokenValiditySeconds: client.access_token_validity_seconds,
+    refreshTokenValiditySeconds: client.refresh_token_validity_seconds,
+    redirectUris: parseJsonStringArrayOrNull(client.redirect_uris),
+    authorizedGrantTypes: parseJsonStringArrayOrNull(client.authorized_grant_types),
+    scopes: parseJsonStringArrayOrNull(client.scopes),
+    autoApproveScopes: parseJsonStringArrayOrNull(client.auto_approve_scopes),
+    authorities: parseJsonStringArrayOrNull(client.authorities),
+    resourceIds: parseJsonStringArrayOrNull(client.resource_ids),
+    additionalInformation: client.additional_information,
+    createTime: client.create_time,
+  };
+}
+
+/** OAuth2 访问令牌响应，对应芋道 OAuth2AccessTokenRespVO */
+export function toOAuth2AccessTokenRespVo(token: system_oauth2_access_token) {
+  return {
+    id: token.id,
+    accessToken: token.access_token,
+    refreshToken: token.refresh_token,
+    userId: token.user_id,
+    userType: token.user_type,
+    clientId: token.client_id,
+    createTime: token.create_time,
+    expiresTime: token.expires_time,
+  };
+}
+
+/** 社交客户端响应，对应芋道 SocialClientRespVO */
+export function toSocialClientRespVo(client: system_social_client) {
+  return {
+    id: client.id,
+    name: client.name,
+    socialType: client.social_type,
+    userType: client.user_type,
+    clientId: client.client_id,
+    clientSecret: client.client_secret,
+    agentId: client.agent_id,
+    publicKey: client.public_key,
+    status: client.status,
+    createTime: client.create_time,
+  };
+}
+
+/** 社交用户响应，对应芋道 SocialUserRespVO */
+export function toSocialUserRespVo(user: system_social_user) {
+  return {
+    id: user.id,
+    type: user.type,
+    openid: user.openid,
+    token: user.token,
+    rawTokenInfo: user.raw_token_info,
+    nickname: user.nickname,
+    avatar: user.avatar,
+    rawUserInfo: user.raw_user_info,
+    code: user.code,
+    state: user.state,
+    createTime: user.create_time,
+    updateTime: user.update_time,
+  };
+}
+
+/** 社交用户精简响应，对应芋道 getBindSocialUserList 返回结构 */
+export function toSocialUserSimpleRespVo(user: system_social_user) {
+  return {
+    id: user.id,
+    type: user.type,
+    openid: user.openid,
+    nickname: user.nickname,
+    avatar: user.avatar,
+  };
+}
+
+/** 邮箱账号响应，对应芋道 MailAccountRespVO */
+export function toMailAccountRespVo(account: system_mail_account) {
+  return {
+    id: account.id,
+    mail: account.mail,
+    username: account.username,
+    password: account.password,
+    host: account.host,
+    port: account.port,
+    sslEnable: account.ssl_enable,
+    starttlsEnable: account.starttls_enable,
+    timeout: account.timeout,
+    createTime: account.create_time,
+  };
+}
+
+/** 邮箱账号精简响应，对应芋道 MailAccountSimpleRespVO */
+export function toMailAccountSimpleRespVo(account: system_mail_account) {
+  return {
+    id: account.id,
+    mail: account.mail,
+  };
+}
+
+/** 邮件模版响应，对应芋道 MailTemplateRespVO */
+export function toMailTemplateRespVo(template: system_mail_template) {
+  return {
+    id: template.id,
+    name: template.name,
+    code: template.code,
+    accountId: template.account_id,
+    nickname: template.nickname,
+    title: template.title,
+    content: template.content,
+    params: parseJsonStringArray(template.params),
+    status: template.status,
+    remark: template.remark,
+    createTime: template.create_time,
+  };
+}
+
+/** 邮件模版精简响应，对应芋道 MailTemplateSimpleRespVO */
+export function toMailTemplateSimpleRespVo(template: system_mail_template) {
+  return {
+    id: template.id,
+    name: template.name,
+    code: template.code,
+  };
+}
+
+/** 邮件日志响应，对应芋道 MailLogRespVO */
+export function toMailLogRespVo(log: system_mail_log) {
+  return {
+    id: log.id,
+    userId: log.user_id,
+    userType: log.user_type,
+    toMails: parseCommaList(log.to_mails),
+    ccMails: parseCommaList(log.cc_mails),
+    bccMails: parseCommaList(log.bcc_mails),
+    accountId: log.account_id,
+    fromMail: log.from_mail,
+    templateId: log.template_id,
+    templateCode: log.template_code,
+    templateNickname: log.template_nickname,
+    templateTitle: log.template_title,
+    templateContent: log.template_content,
+    templateParams: parseJsonObject(log.template_params),
+    sendStatus: log.send_status,
+    sendTime: log.send_time,
+    sendMessageId: log.send_message_id,
+    sendException: log.send_exception,
+    createTime: log.create_time,
+  };
+}
+
+/** 短信渠道响应，对应芋道 SmsChannelRespVO */
+export function toSmsChannelRespVo(channel: system_sms_channel) {
+  return {
+    id: channel.id,
+    signature: channel.signature,
+    code: channel.code,
+    status: channel.status,
+    remark: channel.remark,
+    apiKey: channel.api_key,
+    apiSecret: channel.api_secret,
+    callbackUrl: channel.callback_url,
+    createTime: channel.create_time,
+  };
+}
+
+/** 短信渠道精简响应，对应芋道 SmsChannelSimpleRespVO */
+export function toSmsChannelSimpleRespVo(channel: system_sms_channel) {
+  return {
+    id: channel.id,
+    signature: channel.signature,
+    code: channel.code,
+  };
+}
+
+/** 短信模板响应，对应芋道 SmsTemplateRespVO */
+export function toSmsTemplateRespVo(template: system_sms_template) {
+  return {
+    id: template.id,
+    type: template.type,
+    status: template.status,
+    code: template.code,
+    name: template.name,
+    content: template.content,
+    params: parseJsonStringArray(template.params),
+    remark: template.remark,
+    apiTemplateId: template.api_template_id,
+    channelId: template.channel_id,
+    channelCode: template.channel_code,
+    createTime: template.create_time,
+  };
+}
+
+/** 短信模板精简响应，对应芋道 SmsTemplateSimpleRespVO */
+export function toSmsTemplateSimpleRespVo(template: system_sms_template) {
+  return {
+    id: template.id,
+    name: template.name,
+    code: template.code,
+  };
+}
+
+/** 短信日志响应，对应芋道 SmsLogRespVO */
+export function toSmsLogRespVo(log: system_sms_log) {
+  return {
+    id: log.id,
+    channelId: log.channel_id,
+    channelCode: log.channel_code,
+    templateId: log.template_id,
+    templateCode: log.template_code,
+    templateType: log.template_type,
+    templateContent: log.template_content,
+    templateParams: parseJsonObject(log.template_params),
+    apiTemplateId: log.api_template_id,
+    mobile: log.mobile,
+    userId: log.user_id,
+    userType: log.user_type,
+    sendStatus: log.send_status,
+    sendTime: log.send_time,
+    apiSendCode: log.api_send_code,
+    apiSendMsg: log.api_send_msg,
+    apiRequestId: log.api_request_id,
+    apiSerialNo: log.api_serial_no,
+    receiveStatus: log.receive_status,
+    receiveTime: log.receive_time,
+    apiReceiveCode: log.api_receive_code,
+    apiReceiveMsg: log.api_receive_msg,
+    createTime: log.create_time,
+  };
 }
 
 /** 解析数据库中的 JSON 对象字段（如站内信模版参数），非法或空值返回 null */

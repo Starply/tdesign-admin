@@ -18,6 +18,42 @@ export enum LoginResultEnum {
   CAPTCHA_CODE_ERROR = 31,
 }
 
+/** 邮件发送状态，对应芋道 MailSendStatusEnum */
+export enum MailSendStatusEnum {
+  INIT = 0,
+  SUCCESS = 10,
+  FAILURE = 20,
+  IGNORE = 30,
+}
+
+/** 短信发送状态，对应芋道 SmsSendStatusEnum */
+export enum SmsSendStatusEnum {
+  INIT = 0,
+  SUCCESS = 10,
+  FAILURE = 20,
+  IGNORE = 30,
+}
+
+/** 短信接收状态，对应芋道 SmsReceiveStatusEnum */
+export enum SmsReceiveStatusEnum {
+  INIT = 0,
+  SUCCESS = 10,
+  FAILURE = 20,
+}
+
+/** 社交平台类型，对应芋道 SocialTypeEnum */
+export enum SocialTypeEnum {
+  GITEE = 10,
+  DINGTALK = 20,
+  WECHAT_ENTERPRISE = 30,
+  WECHAT_MP = 31,
+  WECHAT_OPEN = 32,
+  WECHAT_MINI_PROGRAM = 34,
+  ALIPAY_MINI_PROGRAM = 40,
+  QQ = 50,
+  WEIBO = 60,
+}
+
 /** 菜单类型，对应芋道 MenuTypeEnum */
 export enum MenuTypeEnum {
   DIR = 1,
