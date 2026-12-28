@@ -59,16 +59,21 @@
 - 认证守卫：从 `Authorization: Bearer` / `token` 解析访问令牌，优先读取 Redis `oauth2_access_token:{token}`，缺失时回源 MySQL 令牌表；`@PermitAll()` 免登录；
 - 多租户守卫：`tenant-id` 解析、登录用户租户回填、越权校验、`@TenantIgnore()` 忽略；已接入租户合法性校验（不存在 / 禁用 / 过期）；
 - 数据层作用域：Prisma 代理自动追加 `deleted = false` 与当前 `tenant_id` 条件，新增自动补全 `tenant_id`，支持 `RequestContext.runWithoutTenant` / `runWithTenant` / `runWithDeleted` 与交互式事务；同时将 MySQL DATETIME 按 `Asia/Shanghai (+08:00)` 与 Java `LocalDateTime` 对齐读写；
-- system 模块（认证 + 核心模块已完成）：
+- system 模块（认证 + 核心模块 + 租户/部门/岗位已完成）：
   - 认证闭环：`POST /system/auth/login`、`logout`、`refresh-token`、`GET /system/auth/get-permission-info`；
   - 权限分配：`/system/permission/list-role-menus`、`assign-role-menu`、`assign-role-data-scope`、`list-user-roles`、`assign-user-role`；
   - 角色：分页/列表/详情/新增/修改/删除/批量删除/导出 Excel；
   - 菜单：列表（按租户套餐过滤）/精简列表/详情/新增/修改/删除/批量删除；
   - 用户：分页/列表/详情/精简列表/按昵称查询/新增/修改/删除/批量删除/改密/启停/导出/导入模板/导入（支持更新已有）；删除与禁用时同步吊销该用户全部令牌；
-  - 配套只读接口：部门列表/精简列表、岗位精简列表（供用户、角色页面使用）；字典标签读取用于导出；
-- 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，角色/菜单/用户/权限控制器已按 Java 端注解接入；权限变更后清理与 Java 端共用的 Spring Cache 键；
-- 其他：Redis 服务封装、请求访问日志、Swagger（`/swagger-ui`、`/v3/api-docs`）、健康检查 `/admin-api/health`；
-- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；租户 CRUD、部门/岗位 CRUD、字典/地区/通知/消息/邮件/短信/OAuth2/日志及短信/扫码/社交/注册登录随后续批次迁移。
+  - 租户：分页/详情/新增/修改/删除/批量删除/导出 Excel；新增时在租户上下文内自动创建租户管理员角色与管理员账号；切换套餐同步角色菜单权限；系统租户不可修改删除；校验租户名/域名唯一与套餐有效性；
+  - 租户套餐：分页/详情/新增/修改/删除/批量删除/精简列表；菜单变更时同步所有使用该套餐租户的角色菜单；使用中的套餐不可删除；
+  - 部门：列表/精简列表/详情/新增/修改/删除/批量删除；校验父子层级、环路、同级重名、存在子部门不可删除；
+  - 岗位：分页/详情/精简列表/新增/修改/删除/批量删除/导出 Excel；
+  - 字典标签读取用于导出；
+- 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，各业务控制器已按 Java 端注解接入；权限变更后清理与 Java 端共用的 Spring Cache 键；
+- Swagger：`/swagger-ui`、`/v3/api-docs`；启用 `@nestjs/swagger` CLI 插件从 DTO 与注释自动生成 Schema，全局注入 Bearer 认证与 `tenant-id` 请求头，支持授权信息持久化；
+- 其他：Redis 服务封装、请求访问日志、健康检查 `/admin-api/health`；
+- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；字典/地区/通知公告/消息中心/邮件/短信/OAuth2/日志、数据权限插件及短信/扫码/社交/注册登录随后续批次迁移。
 
 ## 快速开始
 

@@ -1,16 +1,60 @@
-import { Controller, Get, Query } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
+import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { toDeptRespVo, toDeptSimpleRespVo } from '../mappers/system.mappers';
-import { DeptListReqDto } from './dept.dto';
+import { requireIdListParam, requireIdParam } from '../utils/system.util';
+import { DeptListReqDto, DeptSaveReqDto } from './dept.dto';
 import { DeptService } from './dept.service';
 
 @ApiTags('管理后台 - 部门')
 @Controller('system/dept')
 export class DeptController {
   constructor(private readonly deptService: DeptService) {}
+
+  @Post('create')
+  @HttpCode(200)
+  @PreAuthorize('system:dept:create')
+  @ApiOperation({ summary: '创建部门' })
+  createDept(@Body() reqVO: DeptSaveReqDto) {
+    return this.deptService.createDept(reqVO);
+  }
+
+  @Put('update')
+  @PreAuthorize('system:dept:update')
+  @ApiOperation({ summary: '更新部门' })
+  async updateDept(@Body() reqVO: DeptSaveReqDto) {
+    await this.deptService.updateDept(reqVO);
+    return true;
+  }
+
+  @Delete('delete')
+  @PreAuthorize('system:dept:delete')
+  @ApiOperation({ summary: '删除部门' })
+  @ApiQuery({ name: 'id', required: true, description: '部门编号' })
+  async deleteDept(@Query('id') id?: string) {
+    await this.deptService.deleteDept(requireIdParam(id, 'id'));
+    return true;
+  }
+
+  @Delete('delete-list')
+  @PreAuthorize('system:dept:delete')
+  @ApiOperation({ summary: '批量删除部门' })
+  @ApiQuery({ name: 'ids', required: true, description: '部门编号列表，逗号分隔' })
+  async deleteDeptList(@Query('ids') ids?: string | string[]) {
+    await this.deptService.deleteDeptList(requireIdListParam(ids, 'ids'));
+    return true;
+  }
 
   @Get('list')
   @PreAuthorize('system:dept:query')
@@ -25,5 +69,14 @@ export class DeptController {
   async getSimpleDeptList() {
     const list = await this.deptService.getDeptList({ status: CommonStatusEnum.ENABLE });
     return list.map((dept) => toDeptSimpleRespVo(dept));
+  }
+
+  @Get('get')
+  @PreAuthorize('system:dept:query')
+  @ApiOperation({ summary: '获得部门信息' })
+  @ApiQuery({ name: 'id', required: true, description: '部门编号' })
+  async getDept(@Query('id') id?: string) {
+    const dept = await this.deptService.getDept(requireIdParam(id, 'id'));
+    return dept ? toDeptRespVo(dept) : null;
   }
 }

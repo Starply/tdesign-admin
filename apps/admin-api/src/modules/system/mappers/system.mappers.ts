@@ -3,10 +3,12 @@ import type {
   system_menu,
   system_post,
   system_role,
+  system_tenant,
+  system_tenant_package,
   system_users,
 } from '@prisma/client';
 
-import { parseJsonNumberArrayOrNull } from '../utils/system.util';
+import { parseCommaList, parseJsonNumberArrayOrNull } from '../utils/system.util';
 
 /** 角色信息响应，对应芋道 RoleRespVO */
 export function toRoleRespVo(role: system_role) {
@@ -114,10 +116,59 @@ export function toDeptSimpleRespVo(dept: system_dept) {
   };
 }
 
+/** 岗位信息响应，对应芋道 PostRespVO */
+export function toPostRespVo(post: system_post) {
+  return {
+    id: post.id,
+    name: post.name,
+    code: post.code,
+    sort: post.sort,
+    status: post.status,
+    remark: post.remark,
+    createTime: post.create_time,
+  };
+}
+
 /** 岗位精简信息响应，对应芋道 PostSimpleRespVO */
 export function toPostSimpleRespVo(post: system_post) {
   return {
     id: post.id,
     name: post.name,
+  };
+}
+
+/** 租户信息响应，对应芋道 TenantRespVO */
+export function toTenantRespVo(tenant: system_tenant) {
+  return {
+    id: tenant.id,
+    name: tenant.name,
+    contactName: tenant.contact_name,
+    contactMobile: tenant.contact_mobile,
+    status: tenant.status,
+    websites: parseCommaList(tenant.websites),
+    packageId: tenant.package_id,
+    expireTime: tenant.expire_time,
+    accountCount: tenant.account_count,
+    createTime: tenant.create_time,
+  };
+}
+
+/** 租户套餐信息响应，对应芋道 TenantPackageRespVO */
+export function toTenantPackageRespVo(tenantPackage: system_tenant_package) {
+  return {
+    id: tenantPackage.id,
+    name: tenantPackage.name,
+    status: tenantPackage.status,
+    remark: tenantPackage.remark,
+    menuIds: parseJsonNumberArrayOrNull(tenantPackage.menu_ids),
+    createTime: tenantPackage.create_time,
+  };
+}
+
+/** 租户套餐精简信息响应，对应芋道 TenantPackageSimpleRespVO */
+export function toTenantPackageSimpleRespVo(tenantPackage: system_tenant_package) {
+  return {
+    id: tenantPackage.id,
+    name: tenantPackage.name,
   };
 }

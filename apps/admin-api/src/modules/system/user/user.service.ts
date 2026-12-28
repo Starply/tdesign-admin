@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { Prisma, type system_users } from '@prisma/client';
 
@@ -42,8 +42,10 @@ export class UserService {
     private readonly deptService: DeptService,
     private readonly postService: PostService,
     private readonly roleService: RoleService,
+    @Inject(forwardRef(() => PermissionService))
     private readonly permissionService: PermissionService,
     private readonly oauth2TokenService: OAuth2TokenService,
+    @Inject(forwardRef(() => TenantService))
     private readonly tenantService: TenantService,
   ) {}
 

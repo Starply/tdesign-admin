@@ -19,6 +19,8 @@ import { PermissionService } from './permission/permission.service';
 import { RoleController } from './role/role.controller';
 import { RoleService } from './role/role.service';
 import { TenantController } from './tenant/tenant.controller';
+import { TenantPackageController } from './tenant/tenant-package.controller';
+import { TenantPackageService } from './tenant/tenant-package.service';
 import { TenantService } from './tenant/tenant.service';
 import { UserController } from './user/user.controller';
 import { UserService } from './user/user.service';
@@ -28,6 +30,7 @@ import { UserService } from './user/user.service';
   controllers: [
     AuthController,
     TenantController,
+    TenantPackageController,
     RoleController,
     MenuController,
     PermissionController,
@@ -37,6 +40,7 @@ import { UserService } from './user/user.service';
   ],
   providers: [
     TenantService,
+    TenantPackageService,
     { provide: TenantValidator, useExisting: TenantService },
     UserService,
     RoleService,
@@ -53,6 +57,7 @@ import { UserService } from './user/user.service';
   ],
   exports: [
     TenantService,
+    TenantPackageService,
     TenantValidator,
     UserService,
     RoleService,

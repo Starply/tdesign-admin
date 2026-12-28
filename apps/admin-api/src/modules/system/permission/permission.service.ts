@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { PrismaService } from '../../../framework/prisma/prisma.service';
@@ -18,6 +18,7 @@ export class PermissionService {
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly roleService: RoleService,
+    @Inject(forwardRef(() => MenuService))
     private readonly menuService: MenuService,
   ) {}
 

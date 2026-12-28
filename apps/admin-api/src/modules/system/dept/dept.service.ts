@@ -1,18 +1,126 @@
 import { Injectable } from '@nestjs/common';
-import type { system_dept } from '@prisma/client';
+import { Prisma, type system_dept } from '@prisma/client';
 
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { exception } from '../../../common/exception/service-exception.util';
 import { PrismaService } from '../../../framework/prisma/prisma.service';
+import { RedisService } from '../../../framework/redis/redis.service';
 import { SystemErrorCodeConstants } from '../system-error-code.constants';
+import type { DeptSaveReqDto } from './dept.dto';
+
+const DEPT_PARENT_ID_ROOT = 0n;
+const DEPT_CHILDREN_CACHE_PATTERN = 'dept_children_ids*';
 
 /**
  * 部门 Service，对应芋道 DeptServiceImpl。
- * 当前批次提供用户与角色页面依赖的部门查询与校验能力，部门 CRUD 随后续批次补齐。
  */
 @Injectable()
 export class DeptService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
+
+  /** 创建部门 */
+  async createDept(reqVO: DeptSaveReqDto): Promise<bigint> {
+    const parentId =
+      reqVO.parentId !== undefined && reqVO.parentId !== null
+        ? BigInt(reqVO.parentId)
+        : DEPT_PARENT_ID_ROOT;
+    // 校验父部门的有效性
+    await this.validateParentDept(null, parentId);
+    // 校验部门名的唯一性
+    await this.validateDeptNameUnique(null, parentId, reqVO.name);
+
+    const created = await this.prisma.client.system_dept.create({
+      data: {
+        name: reqVO.name,
+        parent_id: parentId,
+        sort: reqVO.sort,
+        leader_user_id:
+          reqVO.leaderUserId !== undefined && reqVO.leaderUserId !== null
+            ? BigInt(reqVO.leaderUserId)
+            : null,
+        phone: reqVO.phone ?? null,
+        email: reqVO.email ?? null,
+        status: reqVO.status,
+      },
+    });
+    await this.evictDeptCache();
+    return created.id;
+  }
+
+  /** 修改部门 */
+  async updateDept(reqVO: DeptSaveReqDto): Promise<void> {
+    const id = reqVO.id !== undefined && reqVO.id !== null ? BigInt(reqVO.id) : null;
+    // 校验自己存在
+    await this.validateDeptExistsOrThrow(id);
+    const parentId =
+      reqVO.parentId !== undefined && reqVO.parentId !== null
+        ? BigInt(reqVO.parentId)
+        : DEPT_PARENT_ID_ROOT;
+    // 校验父部门的有效性
+    await this.validateParentDept(id, parentId);
+    // 校验部门名的唯一性
+    await this.validateDeptNameUnique(id, parentId, reqVO.name);
+
+    const data: Prisma.system_deptUpdateManyMutationInput = {
+      name: reqVO.name,
+      parent_id: parentId,
+      sort: reqVO.sort,
+      status: reqVO.status,
+      update_time: new Date(),
+    };
+    // MyBatis-Plus 默认忽略 null 字段更新，这里保持一致
+    if (reqVO.leaderUserId !== undefined && reqVO.leaderUserId !== null) {
+      data.leader_user_id = BigInt(reqVO.leaderUserId);
+    }
+    if (reqVO.phone !== undefined && reqVO.phone !== null) {
+      data.phone = reqVO.phone;
+    }
+    if (reqVO.email !== undefined && reqVO.email !== null) {
+      data.email = reqVO.email;
+    }
+    await this.prisma.client.system_dept.updateMany({ where: { id: id! }, data });
+    await this.evictDeptCache();
+  }
+
+  /** 删除部门 */
+  async deleteDept(id: bigint): Promise<void> {
+    await this.validateDeptExistsOrThrow(id);
+    // 校验是否有子部门
+    const childrenCount = await this.prisma.client.system_dept.count({
+      where: { parent_id: id },
+    });
+    if (childrenCount > 0) {
+      throw exception(SystemErrorCodeConstants.DEPT_EXITS_CHILDREN);
+    }
+    await this.prisma.client.system_dept.updateMany({
+      where: { id },
+      data: { deleted: true, update_time: new Date() },
+    });
+    await this.evictDeptCache();
+  }
+
+  /** 批量删除部门 */
+  async deleteDeptList(ids: bigint[]): Promise<void> {
+    if (ids.length === 0) {
+      return;
+    }
+    // 说明：芋道的数据权限插件尚未迁移，此处仅保留子部门校验；
+    // 超级管理员场景下与 Java 行为一致
+    const childrenCount = await this.prisma.client.system_dept.count({
+      where: { parent_id: { in: ids } },
+    });
+    if (childrenCount > 0) {
+      throw exception(SystemErrorCodeConstants.DEPT_EXITS_CHILDREN);
+    }
+    await this.prisma.client.system_dept.updateMany({
+      where: { id: { in: ids } },
+      data: { deleted: true, update_time: new Date() },
+    });
+    await this.evictDeptCache();
+  }
 
   /** 获得部门 */
   async getDept(id: bigint) {
@@ -97,5 +205,68 @@ export class DeptService {
         throw exception(SystemErrorCodeConstants.DEPT_NOT_ENABLE, dept.name);
       }
     }
+  }
+
+  private async validateDeptExistsOrThrow(id: bigint | null): Promise<void> {
+    if (id === null) {
+      throw exception(SystemErrorCodeConstants.DEPT_NOT_FOUND);
+    }
+    const dept = await this.getDept(id);
+    if (!dept) {
+      throw exception(SystemErrorCodeConstants.DEPT_NOT_FOUND);
+    }
+  }
+
+  private async validateParentDept(id: bigint | null, parentId: bigint): Promise<void> {
+    if (parentId === DEPT_PARENT_ID_ROOT) {
+      return;
+    }
+    // 1. 不能设置自己为父部门
+    if (id !== null && id === parentId) {
+      throw exception(SystemErrorCodeConstants.DEPT_PARENT_ERROR);
+    }
+    // 2. 父部门不存在
+    let parentDept = await this.getDept(parentId);
+    if (!parentDept) {
+      throw exception(SystemErrorCodeConstants.DEPT_PARENT_NOT_EXITS);
+    }
+    // 3. 递归校验父部门，如果父部门是自己的子部门，则报错，避免形成环路
+    if (id === null) {
+      // id 为空，说明新增，不需要考虑环路
+      return;
+    }
+    for (let i = 0; i < 32767; i++) {
+      const nextParentId = parentDept.parent_id;
+      if (nextParentId === id) {
+        throw exception(SystemErrorCodeConstants.DEPT_PARENT_IS_CHILD);
+      }
+      if (nextParentId === DEPT_PARENT_ID_ROOT) {
+        break;
+      }
+      parentDept = await this.getDept(nextParentId);
+      if (!parentDept) {
+        break;
+      }
+    }
+  }
+
+  private async validateDeptNameUnique(
+    id: bigint | null,
+    parentId: bigint,
+    name: string,
+  ): Promise<void> {
+    const dept = await this.prisma.client.system_dept.findFirst({
+      where: { parent_id: parentId, name },
+    });
+    if (!dept) {
+      return;
+    }
+    if (id === null || dept.id !== id) {
+      throw exception(SystemErrorCodeConstants.DEPT_NAME_DUPLICATE);
+    }
+  }
+
+  private async evictDeptCache(): Promise<void> {
+    await this.redis.deleteByPattern(DEPT_CHILDREN_CACHE_PATTERN);
   }
 }

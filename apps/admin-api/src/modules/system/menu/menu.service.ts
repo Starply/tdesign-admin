@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { Prisma, type system_menu } from '@prisma/client';
 
 import { RequestContext } from '../../../common/context/request-context';
@@ -26,6 +26,7 @@ export class MenuService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
+    @Inject(forwardRef(() => TenantService))
     private readonly tenantService: TenantService,
   ) {}
 

@@ -32,10 +32,40 @@ async function bootstrap(): Promise<void> {
       .setDescription('tdesign-admin NestJS 后端接口文档')
       .setVersion(config.app.version)
       .addBearerAuth()
+      .addSecurityRequirements('bearer')
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);
+    // 所有接口统一支持租户请求头，便于在 Swagger UI 中联调多租户接口
+    const tenantHeader = {
+      name: 'tenant-id',
+      in: 'header',
+      required: false,
+      description: '租户编号，默认 1',
+      schema: { type: 'string', default: '1' },
+    };
+    for (const pathItem of Object.values(document.paths)) {
+      if (!pathItem) {
+        continue;
+      }
+      for (const operation of Object.values(pathItem)) {
+        if (!operation || typeof operation !== 'object' || !('responses' in operation)) {
+          continue;
+        }
+        const op = operation as { parameters?: Array<Record<string, unknown>> };
+        const parameters = op.parameters ?? [];
+        if (
+          !parameters.some(
+            (parameter) => parameter.in === 'header' && parameter.name === 'tenant-id',
+          )
+        ) {
+          parameters.push(tenantHeader);
+        }
+        op.parameters = parameters;
+      }
+    }
     SwaggerModule.setup('swagger-ui', app, document, {
       jsonDocumentUrl: 'v3/api-docs',
+      swaggerOptions: { persistAuthorization: true },
     });
   }
 

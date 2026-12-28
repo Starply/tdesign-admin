@@ -126,6 +126,56 @@ export function parseDateTimeRange(value?: string | string[] | null): [Date, Dat
   return [dates[0], dates[1] ?? dates[0]];
 }
 
+/**
+ * 解析请求体中的时间值，兼容毫秒时间戳（前端默认）、数字字符串与常见日期时间字符串，
+ * 对应芋道 TimestampLocalDateTimeDeserializer 的反序列化行为。
+ */
+export function parseDateTimeValue(value: unknown): Date | undefined {
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? undefined : value;
+  }
+  if (typeof value === 'number') {
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? undefined : date;
+  }
+  const text = String(value).trim();
+  if (text === '') {
+    return undefined;
+  }
+  if (/^-?\d+$/.test(text)) {
+    const date = new Date(Number(text));
+    return Number.isNaN(date.getTime()) ? undefined : date;
+  }
+  const matched =
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(text);
+  if (matched) {
+    return new Date(
+      Number(matched[1]),
+      Number(matched[2]) - 1,
+      Number(matched[3]),
+      Number(matched[4] ?? 0),
+      Number(matched[5] ?? 0),
+      Number(matched[6] ?? 0),
+    );
+  }
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/** 将逗号分隔的域名列表字符串解析为数组，对应芋道 StringListTypeHandler */
+export function parseCommaList(value: string | null | undefined): string[] | null {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
 /** 格式化为 yyyy-MM-dd HH:mm:ss，用于 Excel 导出 */
 export function formatDateTime(date: Date | null | undefined): string {
   if (!date) {
