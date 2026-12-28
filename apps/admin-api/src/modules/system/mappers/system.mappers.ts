@@ -1,6 +1,13 @@
 import type {
   system_dept,
+  system_dict_data,
+  system_dict_type,
+  system_login_log,
   system_menu,
+  system_notice,
+  system_notify_message,
+  system_notify_template,
+  system_operate_log,
   system_post,
   system_role,
   system_tenant,
@@ -171,4 +178,180 @@ export function toTenantPackageSimpleRespVo(tenantPackage: system_tenant_package
     id: tenantPackage.id,
     name: tenantPackage.name,
   };
+}
+
+/** 字典类型信息响应，对应芋道 DictTypeRespVO */
+export function toDictTypeRespVo(dictType: system_dict_type) {
+  return {
+    id: dictType.id,
+    name: dictType.name,
+    type: dictType.type,
+    status: dictType.status,
+    remark: dictType.remark,
+    createTime: dictType.create_time,
+  };
+}
+
+/** 字典类型精简信息响应，对应芋道 DictTypeSimpleRespVO */
+export function toDictTypeSimpleRespVo(dictType: system_dict_type) {
+  return {
+    id: dictType.id,
+    name: dictType.name,
+    type: dictType.type,
+  };
+}
+
+/** 字典数据信息响应，对应芋道 DictDataRespVO */
+export function toDictDataRespVo(dictData: system_dict_data) {
+  return {
+    id: dictData.id,
+    sort: dictData.sort,
+    label: dictData.label,
+    value: dictData.value,
+    dictType: dictData.dict_type,
+    status: dictData.status,
+    colorType: dictData.color_type,
+    cssClass: dictData.css_class,
+    remark: dictData.remark,
+    createTime: dictData.create_time,
+  };
+}
+
+/** 字典数据精简信息响应，对应芋道 DictDataSimpleRespVO */
+export function toDictDataSimpleRespVo(dictData: system_dict_data) {
+  return {
+    dictType: dictData.dict_type,
+    value: dictData.value,
+    label: dictData.label,
+    colorType: dictData.color_type,
+    cssClass: dictData.css_class,
+  };
+}
+
+/** 通知公告信息响应，对应芋道 NoticeRespVO */
+export function toNoticeRespVo(notice: system_notice) {
+  return {
+    id: notice.id,
+    title: notice.title,
+    type: notice.type,
+    content: notice.content,
+    status: notice.status,
+    createTime: notice.create_time,
+  };
+}
+
+/** 登录日志响应，对应芋道 LoginLogRespVO */
+export function toLoginLogRespVo(loginLog: system_login_log) {
+  return {
+    id: loginLog.id,
+    logType: Number(loginLog.log_type),
+    userId: loginLog.user_id,
+    userType: loginLog.user_type,
+    traceId: loginLog.trace_id,
+    username: loginLog.username,
+    result: loginLog.result,
+    userIp: loginLog.user_ip,
+    userAgent: loginLog.user_agent,
+    createTime: loginLog.create_time,
+  };
+}
+
+/** 操作日志响应，对应芋道 OperateLogRespVO */
+export function toOperateLogRespVo(
+  operateLog: system_operate_log,
+  userMap: Map<string, system_users>,
+) {
+  const user = userMap.get(operateLog.user_id.toString());
+  return {
+    id: operateLog.id,
+    traceId: operateLog.trace_id,
+    userId: operateLog.user_id,
+    userName: user ? user.nickname : null,
+    userType: operateLog.user_type,
+    type: operateLog.type,
+    subType: operateLog.sub_type,
+    bizId: operateLog.biz_id,
+    action: operateLog.action,
+    extra: operateLog.extra,
+    requestMethod: operateLog.request_method,
+    requestUrl: operateLog.request_url,
+    userIp: operateLog.user_ip,
+    userAgent: operateLog.user_agent,
+    createTime: operateLog.create_time,
+  };
+}
+
+/** 站内信模版响应，对应芋道 NotifyTemplateRespVO */
+export function toNotifyTemplateRespVo(template: system_notify_template) {
+  return {
+    id: template.id,
+    name: template.name,
+    code: template.code,
+    type: template.type,
+    nickname: template.nickname,
+    content: template.content,
+    params: parseJsonStringArray(template.params),
+    status: template.status,
+    remark: template.remark,
+    createTime: template.create_time,
+  };
+}
+
+/** 站内信模版精简响应，对应芋道 NotifyTemplateSimpleRespVO */
+export function toNotifyTemplateSimpleRespVo(template: system_notify_template) {
+  return {
+    id: template.id,
+    name: template.name,
+    code: template.code,
+  };
+}
+
+/** 站内信消息响应，对应芋道 NotifyMessageRespVO */
+export function toNotifyMessageRespVo(message: system_notify_message) {
+  return {
+    id: message.id,
+    userId: message.user_id,
+    userType: message.user_type,
+    templateId: message.template_id,
+    templateCode: message.template_code,
+    templateNickname: message.template_nickname,
+    templateContent: message.template_content,
+    templateType: message.template_type,
+    templateParams: parseJsonObject(message.template_params),
+    readStatus: message.read_status,
+    readTime: message.read_time,
+    createTime: message.create_time,
+  };
+}
+
+/** 解析数据库中的 JSON 字符串数组字段（如站内信模版 params），空值返回空数组 */
+export function parseJsonStringArray(value: string | null | undefined): string[] {
+  if (!value) {
+    return [];
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.map((item) => String(item));
+  } catch {
+    return [];
+  }
+}
+
+/** 解析数据库中的 JSON 对象字段（如站内信模版参数），非法或空值返回 null */
+export function parseJsonObject(value: string | null | undefined): Record<string, unknown> | null {
+  if (!value) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
