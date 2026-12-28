@@ -1,10 +1,8 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import {
   TButton,
-  TDialog,
   TInput,
   TSelect,
   TTable,
@@ -13,7 +11,7 @@ import {
 import type { TableColumn } from '@tdesign-ng/components';
 
 import { CrudPage } from '../../../core/crud-page';
-import { ApiResult, SocialUserRow } from '../../../core/models';
+import { SocialUserRow } from '../../../core/models';
 
 @Component({
   selector: 'app-social-user-list',
@@ -23,7 +21,6 @@ import { ApiResult, SocialUserRow } from '../../../core/models';
     TButton,
     TTable,
     TTableCell,
-    TDialog,
     TInput,
     TSelect,
   ],
@@ -98,25 +95,9 @@ import { ApiResult, SocialUserRow } from '../../../core/models';
           <ng-template tTableCell="createTime" let-row>
             {{ row.createTime | date: 'yyyy-MM-dd HH:mm:ss' }}
           </ng-template>
-          <ng-template tTableCell="op" let-row>
-            <t-button variant="text" theme="danger" (click)="askDelete(row)">
-              解除绑定
-            </t-button>
-          </ng-template>
         </t-table>
       </div>
     </div>
-
-    <t-dialog
-      [visible]="deleteVisible()"
-      header="解除绑定"
-      theme="danger"
-      [confirmBtn]="'解除绑定'"
-      (visibleChange)="deleteVisible.set($event)"
-      (confirm)="confirmDelete()"
-    >
-      确认解除「{{ pendingDelete()?.nickname }}」与{{ socialTypeLabel(pendingDelete()?.socialType) }}的绑定吗？
-    </t-dialog>
   `,
 })
 export class SocialUserListComponent extends CrudPage<SocialUserRow, Record<string, never>> {
@@ -153,7 +134,6 @@ export class SocialUserListComponent extends CrudPage<SocialUserRow, Record<stri
     { colKey: 'openid', title: 'OpenID', width: 260, ellipsis: true },
     { colKey: 'unionid', title: 'UnionID', width: 260, ellipsis: true },
     { colKey: 'createTime', title: '创建时间', width: 180 },
-    { colKey: 'op', title: '操作', width: 120, fixed: 'right' },
   ];
 
   emptyForm(): Record<string, never> {
@@ -190,27 +170,5 @@ export class SocialUserListComponent extends CrudPage<SocialUserRow, Record<stri
 
   userTypeLabel(type?: number): string {
     return this.userTypeOptions.find((item) => item.value === type)?.label ?? '-';
-  }
-
-  override async confirmDelete(): Promise<void> {
-    const row = this.pendingDelete();
-    if (!row) return;
-    try {
-      const result = await firstValueFrom(
-        this.http.delete<ApiResult<boolean>>('/admin-api/system/social-user/delete', {
-          params: { id: row.id },
-        }),
-      );
-      if (result.code !== 0) throw new Error(result.msg ?? '解除绑定失败');
-      this.message.success('已解除绑定');
-      this.deleteVisible.set(false);
-      this.pendingDelete.set(null);
-      if (this.rows().length === 1 && this.pageNo() > 1) {
-        this.pageNo.update((n) => n - 1);
-      }
-      await this.load();
-    } catch (error) {
-      this.message.error(this.errorText(error, '解除绑定失败'));
-    }
   }
 }

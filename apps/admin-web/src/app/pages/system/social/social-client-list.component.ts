@@ -308,7 +308,9 @@ export class SocialClientListComponent extends CrudPage<SocialClientRow, SocialC
 
   protected override validateForm(form: SocialClientForm): string | null {
     if (!form.name.trim() || !form.clientId.trim()) return '应用名和客户端编号不能为空';
-    if (!form.publicKey.trim()) return '公钥不能为空';
+    // 与后端 SocialClientSaveReqVO 对齐：仅企业微信需要 agentId、支付宝小程序需要 publicKey
+    if (form.socialType === 30 && !form.agentId.trim()) return '企业微信的 AgentId 不能为空';
+    if (form.socialType === 34 && !form.publicKey.trim()) return '支付宝小程序的公钥不能为空';
     return null;
   }
 

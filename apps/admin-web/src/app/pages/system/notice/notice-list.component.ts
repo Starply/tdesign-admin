@@ -25,7 +25,6 @@ interface NoticeForm {
   type: number;
   content: string;
   status: number;
-  remark: string;
 }
 
 const EMPTY_FORM: NoticeForm = {
@@ -33,7 +32,6 @@ const EMPTY_FORM: NoticeForm = {
   type: 1,
   content: '',
   status: 0,
-  remark: '',
 };
 
 @Component({
@@ -180,14 +178,6 @@ const EMPTY_FORM: NoticeForm = {
             (valueChange)="patchForm('status', asNumber($event) ?? 0)"
           />
         </t-form-item>
-        <t-form-item label="备注" name="remark">
-          <t-textarea
-            name="remark"
-            placeholder="请输入备注"
-            [ngModel]="form().remark"
-            (ngModelChange)="patchForm('remark', $event)"
-          />
-        </t-form-item>
       </t-form>
     </t-dialog>
 
@@ -249,7 +239,6 @@ export class NoticeListComponent extends CrudPage<NoticeRow, NoticeForm> {
     { colKey: 'title', title: '公告标题', width: 260 },
     { colKey: 'type', title: '类型', width: 90 },
     { colKey: 'status', title: '状态', width: 90 },
-    { colKey: 'remark', title: '备注', width: 200 },
     { colKey: 'createTime', title: '创建时间', width: 180 },
     { colKey: 'op', title: '操作', width: 200, fixed: 'right' },
   ];
@@ -272,7 +261,6 @@ export class NoticeListComponent extends CrudPage<NoticeRow, NoticeForm> {
       type: notice.type,
       content: notice.content ?? '',
       status: notice.status,
-      remark: notice.remark ?? '',
     };
   }
 
@@ -282,7 +270,6 @@ export class NoticeListComponent extends CrudPage<NoticeRow, NoticeForm> {
       type: form.type,
       content: form.content,
       status: form.status,
-      remark: form.remark.trim() || undefined,
     };
   }
 

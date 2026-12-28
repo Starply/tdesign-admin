@@ -519,6 +519,7 @@ export class NotifyTemplateListComponent extends CrudPage<
       const result = await firstValueFrom(
         this.http.post<ApiResult<number>>('/admin-api/system/notify-template/send-notify', {
           userId,
+          userType: this.sendUserType(),
           templateCode: template.code,
           templateParams: params,
         }),
