@@ -10,6 +10,7 @@ import { FrameworkModule } from './framework/framework.module';
 import { AuthGuard } from './framework/security/auth.guard';
 import { TenantGuard } from './framework/tenant/tenant.guard';
 import { HealthModule } from './modules/health/health.module';
+import { InfraModule } from './modules/infra/infra.module';
 import { PermissionGuard } from './modules/system/permission/permission.guard';
 import { SystemModule } from './modules/system/system.module';
 
@@ -24,6 +25,7 @@ import { SystemModule } from './modules/system/system.module';
     FrameworkModule,
     HealthModule,
     SystemModule,
+    InfraModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
