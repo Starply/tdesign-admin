@@ -83,7 +83,7 @@
 - 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，各业务控制器已按 Java 端注解接入；权限变更后清理与 Java 端共用的 Spring Cache 键；
 - Swagger：`/swagger-ui`、`/v3/api-docs`；启用 `@nestjs/swagger` CLI 插件从 DTO 与注释自动生成 Schema，全局注入 Bearer 认证与 `tenant-id` 请求头，支持授权信息持久化；
 - 其他：Redis 服务封装、请求访问日志、健康检查 `/admin-api/health`；
-- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；infra 已迁移参数配置、文件配置/文件（DB/本地存储上传下载）、数据源配置（真实连接校验）、Redis 监控、SSE 配置；定时任务/任务日志、API 访问/错误日志、代码生成、demo 示例、WebSocket、Druid/Java 监控、AJ-Captcha 验证码、短信回调、app 端接口、数据权限插件随后续批次迁移。
+- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；infra 已迁移参数配置、文件配置/文件（DB/本地存储上传下载）、数据源配置（真实连接校验）、定时任务/任务日志（CRUD、状态、触发记录、CRON 下次执行时间、导出；当前未接入 Quartz 处理器）、API 访问/错误日志（分页/详情/导出/处理状态）、代码生成（真实 information_schema 表结构导入、同步、预览与 ZIP 下载）、WebSocket（`/infra/ws` token 鉴权、ping/pong、演示消息广播）、Redis 监控、SSE 配置；demo 示例、Druid/Java 监控、AJ-Captcha 验证码、短信回调、app 端接口、数据权限插件随后续批次迁移。
 
 ## 快速开始
 

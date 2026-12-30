@@ -95,6 +95,20 @@ export class DataSourceConfigService {
     return config ? this.toView(config) : null;
   }
 
+  /** 获得指定数据源对应的 Prisma 连接 URL；不存在时返回 null */
+  async getPrismaDatasourceUrl(id: bigint): Promise<string | null> {
+    if (id === MASTER_DATA_SOURCE_ID) {
+      return process.env.DATABASE_URL ?? null;
+    }
+    const config = await this.prisma.client.infra_data_source_config.findFirst({
+      where: { id },
+    });
+    if (!config) {
+      return null;
+    }
+    return this.toPrismaDatasourceUrl(config);
+  }
+
   /** 获得数据源配置列表（含主数据源） */
   async getDataSourceConfigList(): Promise<DataSourceConfigView[]> {
     const list = await this.prisma.client.infra_data_source_config.findMany({

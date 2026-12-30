@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 
 import { SystemModule } from '../system/system.module';
+import { CodegenController } from './codegen/codegen.controller';
+import { CodegenService } from './codegen/codegen.service';
 import { ConfigController } from './config/config.controller';
 import { ConfigService } from './config/config.service';
 import { DataSourceConfigController } from './db/data-source-config.controller';
@@ -10,10 +12,17 @@ import { FileConfigService } from './file/file-config.service';
 import { FileController } from './file/file.controller';
 import { FileService } from './file/file.service';
 import { FileStorageService } from './file/file-storage.service';
+import { JobLogController } from './job/job-log.controller';
+import { JobController } from './job/job.controller';
+import { JobService } from './job/job.service';
+import { ApiAccessLogController } from './logger/api-access-log.controller';
+import { ApiErrorLogController } from './logger/api-error-log.controller';
+import { ApiAccessLogService, ApiErrorLogService } from './logger/api-log.service';
 import { RedisController } from './redis/redis.controller';
 import { SseController } from './sse/sse.controller';
+import { WebSocketService } from './websocket/websocket.service';
 
-/** Infra 模块：参数配置、文件、数据源、Redis 监控、SSE 等基础设施能力 */
+/** Infra 模块：参数配置、文件、数据源、定时任务、日志、代码生成、WebSocket、Redis 监控、SSE 等基础设施能力 */
 @Module({
   imports: [SystemModule],
   controllers: [
@@ -21,6 +30,11 @@ import { SseController } from './sse/sse.controller';
     FileConfigController,
     FileController,
     DataSourceConfigController,
+    JobController,
+    JobLogController,
+    ApiAccessLogController,
+    ApiErrorLogController,
+    CodegenController,
     RedisController,
     SseController,
   ],
@@ -30,6 +44,12 @@ import { SseController } from './sse/sse.controller';
     FileConfigService,
     FileService,
     DataSourceConfigService,
+    JobService,
+    ApiAccessLogService,
+    ApiErrorLogService,
+    CodegenService,
+    WebSocketService,
   ],
+  exports: [WebSocketService],
 })
 export class InfraModule {}
