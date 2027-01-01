@@ -56,7 +56,7 @@ const THUMB_WIDTH = 42;
           />
         } @else {
           <div class="slider-captcha__placeholder">
-            {{ loading() ? '验证码加载中…' : '验证码加载失败，点击重试' }}
+            {{ loading() ? '验证码加载中…' : '验证码加载失败' }}
           </div>
         }
         @if (!loading() && !originalImage()) {
@@ -123,7 +123,7 @@ const THUMB_WIDTH = 42;
 
       .slider-captcha__retry {
         position: absolute;
-        top: 50%;
+        top: 75%;
         left: 50%;
         padding: 4px 12px;
         border: 1px solid var(--app-card-border);

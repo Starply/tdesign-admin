@@ -26,7 +26,9 @@ import { SliderCaptchaComponent } from './slider-captcha.component';
     >
       <div class="captcha-dialog">
         <p class="captcha-dialog__tip">{{ i18n.t('login.captchaTip') }}</p>
-        <app-slider-captcha (verifiedChange)="verified.emit($event)" />
+        @if (visible()) {
+          <app-slider-captcha (verifiedChange)="verified.emit($event)" />
+        }
       </div>
     </t-dialog>
   `,
