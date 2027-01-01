@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type system_dept } from '@prisma/client';
 
+import { RequestContext } from '../../../common/context/request-context';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { exception } from '../../../common/exception/service-exception.util';
+import { isDeptInDataPermission } from '../../../framework/prisma/data-permission';
 import { PrismaService } from '../../../framework/prisma/prisma.service';
 import { RedisService } from '../../../framework/redis/redis.service';
 import { SystemErrorCodeConstants } from '../system-error-code.constants';
@@ -27,6 +29,8 @@ export class DeptService {
       reqVO.parentId !== undefined && reqVO.parentId !== null
         ? BigInt(reqVO.parentId)
         : DEPT_PARENT_ID_ROOT;
+    // 校验父部门的数据权限（先于存在性校验，避免越权操作被误报为「部门不存在」）
+    this.validateDeptDataPermission(parentId);
     // 校验父部门的有效性
     await this.validateParentDept(null, parentId);
     // 校验部门名的唯一性
@@ -55,6 +59,8 @@ export class DeptService {
     const id = reqVO.id !== undefined && reqVO.id !== null ? BigInt(reqVO.id) : null;
     // 校验自己存在
     await this.validateDeptExistsOrThrow(id);
+    // 校验部门的数据权限
+    this.validateDeptDataPermission(id!);
     const parentId =
       reqVO.parentId !== undefined && reqVO.parentId !== null
         ? BigInt(reqVO.parentId)
@@ -88,6 +94,8 @@ export class DeptService {
   /** 删除部门 */
   async deleteDept(id: bigint): Promise<void> {
     await this.validateDeptExistsOrThrow(id);
+    // 校验部门的数据权限
+    this.validateDeptDataPermission(id);
     // 校验是否有子部门
     const childrenCount = await this.prisma.client.system_dept.count({
       where: { parent_id: id },
@@ -107,8 +115,11 @@ export class DeptService {
     if (ids.length === 0) {
       return;
     }
-    // 说明：芋道的数据权限插件尚未迁移，此处仅保留子部门校验；
-    // 超级管理员场景下与 Java 行为一致
+    // 校验部门的数据权限
+    for (const id of ids) {
+      this.validateDeptDataPermission(id);
+    }
+    // 说明：芋道的数据权限写入校验已在此处按部门数据范围拦截，其余逻辑与 Java 端一致
     const childrenCount = await this.prisma.client.system_dept.count({
       where: { parent_id: { in: ids } },
     });
@@ -211,9 +222,23 @@ export class DeptService {
     if (id === null) {
       throw exception(SystemErrorCodeConstants.DEPT_NOT_FOUND);
     }
-    const dept = await this.getDept(id);
+    // 存在性校验在忽略数据权限的上下文中执行，越权由 validateDeptDataPermission 单独拦截
+    const dept = await RequestContext.runWithoutDataPermission(() => this.getDept(id));
     if (!dept) {
       throw exception(SystemErrorCodeConstants.DEPT_NOT_FOUND);
+    }
+  }
+
+  /**
+   * 校验部门是否在当前登录用户的数据权限范围内，对应芋道 DeptServiceImpl#validateDeptDataPermission。
+   * 未登录、拥有全部数据权限或非部门表场景下直接放行。
+   */
+  private validateDeptDataPermission(deptId: bigint): void {
+    if (deptId === DEPT_PARENT_ID_ROOT) {
+      return;
+    }
+    if (!isDeptInDataPermission(deptId)) {
+      throw exception(SystemErrorCodeConstants.DEPT_NOT_IN_SCOPE, deptId.toString());
     }
   }
 

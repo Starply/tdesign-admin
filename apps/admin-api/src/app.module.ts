@@ -11,6 +11,7 @@ import { AuthGuard } from './framework/security/auth.guard';
 import { TenantGuard } from './framework/tenant/tenant.guard';
 import { HealthModule } from './modules/health/health.module';
 import { InfraModule } from './modules/infra/infra.module';
+import { DataPermissionGuard } from './modules/system/permission/data-permission.guard';
 import { PermissionGuard } from './modules/system/permission/permission.guard';
 import { SystemModule } from './modules/system/system.module';
 
@@ -33,6 +34,7 @@ import { SystemModule } from './modules/system/system.module';
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: TenantGuard },
+    { provide: APP_GUARD, useClass: DataPermissionGuard },
     { provide: APP_GUARD, useClass: PermissionGuard },
   ],
 })

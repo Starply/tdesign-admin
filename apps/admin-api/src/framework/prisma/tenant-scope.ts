@@ -1,6 +1,7 @@
 import { Prisma, PrismaClient } from '@prisma/client';
 
 import { RequestContext } from '../../common/context/request-context';
+import { buildDataPermissionWhere, getCurrentDeptDataPermission } from './data-permission';
 
 interface ModelMeta {
   hasTenantId: boolean;
@@ -144,9 +145,22 @@ function shiftDates(value: unknown, offsetMs: number): unknown {
   return value;
 }
 
+/** 需要拼接数据权限条件的操作：仅列表、统计与批量写操作，唯一条件查询保持原有语义 */
+const DATA_PERMISSION_OPERATIONS = new Set([
+  'findMany',
+  'findFirst',
+  'findFirstOrThrow',
+  'count',
+  'aggregate',
+  'groupBy',
+  'updateMany',
+  'deleteMany',
+]);
+
 /** 根据当前请求上下文改写 Prisma 查询参数 */
 function scopeArgs(
   meta: ModelMeta,
+  modelName: string,
   operation: string,
   args: unknown[],
   tenantEnabled: boolean,
@@ -156,7 +170,15 @@ function scopeArgs(
   const effectiveTenantId = tenantEnabled && !context?.ignoreTenant ? context?.tenantId : undefined;
   const applySoftDelete = meta.hasDeleted && !context?.includeDeleted;
   const applyTenant = meta.hasTenantId && effectiveTenantId !== undefined;
-  if (!applySoftDelete && !applyTenant) {
+  // 拼装顺序与芋道一致：租户 -> 数据权限 -> 业务条件
+  const dataPermissionWhere = DATA_PERMISSION_OPERATIONS.has(operation)
+    ? buildDataPermissionWhere(
+        modelName,
+        getCurrentDeptDataPermission(),
+        context?.loginUser?.id,
+      )
+    : null;
+  if (!applySoftDelete && !applyTenant && !dataPermissionWhere) {
     return args;
   }
 
@@ -166,6 +188,9 @@ function scopeArgs(
   }
   if (applyTenant) {
     filters.push({ tenant_id: effectiveTenantId });
+  }
+  if (dataPermissionWhere) {
+    filters.push(dataPermissionWhere);
   }
 
   switch (operation) {
@@ -235,7 +260,7 @@ function wrapModelDelegate<T extends object>(modelName: string, delegate: T, ten
         return value;
       }
       return (...args: unknown[]) => {
-        const scopedArgs = scopeArgs(meta, String(property), args, tenantEnabled);
+        const scopedArgs = scopeArgs(meta, modelName, String(property), args, tenantEnabled);
         const auditedArgs = withAuditTimes(meta, String(property), scopedArgs);
         // 写入前将 Date 平移为 Asia/Shanghai 本地时间，读取结果再平移回真实时间戳
         const writeArgs = shiftDates(auditedArgs, MYSQL_DATETIME_OFFSET_MS) as unknown[];

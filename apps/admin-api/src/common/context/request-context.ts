@@ -1,5 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import type { DeptDataPermission } from './data-permission';
+
 /** 当前登录用户，对应芋道 LoginUser */
 export interface LoginUser {
   /** 用户编号 */
@@ -26,10 +28,14 @@ export interface RequestContextStore {
   visitTenantId?: bigint;
   /** 是否忽略租户过滤 */
   ignoreTenant: boolean;
+  /** 是否忽略数据权限过滤 */
+  ignoreDataPermission: boolean;
   /** 是否包含已逻辑删除的数据 */
   includeDeleted: boolean;
   /** 当前登录用户 */
   loginUser?: LoginUser;
+  /** 当前登录用户的部门数据权限，由 DataPermissionGuard 在认证之后解析 */
+  dataPermission?: DeptDataPermission;
   /** 请求开始时间戳（毫秒） */
   startTime: number;
   method: string;
@@ -47,6 +53,7 @@ export function createRequestContextStore(
   return {
     traceId: '',
     ignoreTenant: false,
+    ignoreDataPermission: false,
     includeDeleted: false,
     startTime: Date.now(),
     method: '',
@@ -104,9 +111,26 @@ export class RequestContext {
     }
   }
 
+  static getDataPermission(): DeptDataPermission | undefined {
+    return storage.getStore()?.dataPermission;
+  }
+
+  static setDataPermission(dataPermission: DeptDataPermission | undefined): void {
+    const store = storage.getStore();
+    if (store) {
+      store.dataPermission = dataPermission;
+    }
+  }
+
   /** 在忽略租户过滤的上下文中执行，等价于芋道 @TenantIgnore */
   static runWithoutTenant<T>(callback: () => T): T {
-    return RequestContext.runWith({ ignoreTenant: true }, callback);
+    // 忽略租户的场景（后台任务、登录等）同时绕过数据权限，避免被当前登录用户的数据范围误过滤
+    return RequestContext.runWith({ ignoreTenant: true, ignoreDataPermission: true }, callback);
+  }
+
+  /** 在忽略数据权限的上下文中执行，对应芋道 @DataPermission(enable = false) */
+  static runWithoutDataPermission<T>(callback: () => T): T {
+    return RequestContext.runWith({ ignoreDataPermission: true }, callback);
   }
 
   /** 在包含已逻辑删除数据的上下文中执行 */

@@ -49,6 +49,8 @@ import { SocialClientService } from './social/social-client.service';
 import { SocialUserController } from './social/social-user.controller';
 import { SocialUserService } from './social/social-user.service';
 import { PermissionController } from './permission/permission.controller';
+import { DataPermissionGuard } from './permission/data-permission.guard';
+import { DataPermissionService } from './permission/data-permission.service';
 import { PermissionGuard } from './permission/permission.guard';
 import { PermissionService } from './permission/permission.service';
 import { RoleController } from './role/role.controller';
@@ -102,6 +104,8 @@ import { UserService } from './user/user.service';
     MenuService,
     PermissionService,
     PermissionGuard,
+    DataPermissionService,
+    DataPermissionGuard,
     LoginLogService,
     OAuth2ClientService,
     OAuth2TokenService,
@@ -137,6 +141,8 @@ import { UserService } from './user/user.service';
     RoleService,
     MenuService,
     PermissionService,
+    DataPermissionService,
+    DataPermissionGuard,
     LoginLogService,
     OAuth2ClientService,
     OAuth2TokenService,
