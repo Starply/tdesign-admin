@@ -4,6 +4,8 @@ import { TenantValidator } from '../../framework/tenant/tenant-validator';
 import { AuthQrcodeService } from './auth/auth-qrcode.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { CaptchaController } from './captcha/captcha.controller';
+import { CaptchaService } from './captcha/captcha.service';
 import { AreaController } from './area/area.controller';
 import { AreaService } from './area/area.service';
 import { DeptController } from './dept/dept.controller';
@@ -70,6 +72,7 @@ import { UserService } from './user/user.service';
 @Module({
   controllers: [
     AuthController,
+    CaptchaController,
     TenantController,
     TenantPackageController,
     RoleController,
@@ -114,6 +117,7 @@ import { UserService } from './user/user.service';
     OAuth2ClientService,
     OAuth2TokenService,
     AuthService,
+    CaptchaService,
     DeptService,
     PostService,
     DictService,
@@ -153,6 +157,7 @@ import { UserService } from './user/user.service';
     OAuth2ClientService,
     OAuth2TokenService,
     AuthService,
+    CaptchaService,
     DeptService,
     PostService,
     DictService,

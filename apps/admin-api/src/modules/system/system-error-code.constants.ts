@@ -123,6 +123,11 @@ export const SystemErrorCodeConstants = {
   SMS_CODE_EXCEED_SEND_MAXIMUM_QUANTITY_PER_IP_PER_DAY: new ErrorCode(1_002_014_007, '超过当前 IP 每日短信发送数量'),
   SMS_CODE_EXCEED_SEND_MAXIMUM_QUANTITY_PER_IP_PER_HOUR: new ErrorCode(1_002_014_008, '超过当前 IP 每小时短信发送数量'),
 
+  // ========== 滑块验证码 1-002-017-000 ==========
+  CAPTCHA_TYPE_UNSUPPORTED: new ErrorCode(1_002_017_000, '验证码类型({})不支持'),
+  CAPTCHA_NOT_FOUND: new ErrorCode(1_002_017_001, '验证码已过期，请重新获取'),
+  CAPTCHA_CODE_ERROR: new ErrorCode(1_002_017_002, '验证码不正确，请重新拖动滑块'),
+
   // ========== 社交用户 1-002-018-000 ==========
   SOCIAL_USER_AUTH_FAILURE: new ErrorCode(1_002_018_000, '社交授权失败，原因是：{}'),
   SOCIAL_USER_NOT_FOUND: new ErrorCode(1_002_018_001, '社交授权失败，找不到对应的用户'),

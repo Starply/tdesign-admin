@@ -4,10 +4,12 @@ import type { system_menu, system_oauth2_access_token, system_users } from '@pri
 import { RequestContext } from '../../../common/context/request-context';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { UserTypeEnum } from '../../../common/enums/user-type.enum';
+import type { ErrorCode } from '../../../common/exception/error-code';
 import { GlobalErrorCodeConstants } from '../../../common/exception/global-error-code.constants';
 import { ServiceException } from '../../../common/exception/service-exception';
 import { exception, exception0 } from '../../../common/exception/service-exception.util';
 import { AppConfigService } from '../../../framework/config/app-config.service';
+import { CaptchaService } from '../captcha/captcha.service';
 import { LoginLogService } from '../logger/login-log.service';
 import {
   LoginLogTypeEnum,
@@ -98,15 +100,16 @@ export class AuthService {
     private readonly authQrcodeService: AuthQrcodeService,
     private readonly socialUserService: SocialUserService,
     private readonly socialClientService: SocialClientService,
+    private readonly captchaService: CaptchaService,
   ) {}
 
   /** 账号密码登录 */
   async login(req: AuthLoginReqDto): Promise<AuthLoginRespVo> {
-    // 校验验证码（本地默认关闭）。开启后需要接入芋道 AJ-Captcha 校验服务
+    // 校验滑块验证码（对应 yudao.captcha.enable，默认关闭）
     if (this.config.captchaEnabled) {
-      throw exception(
+      await this.validateCaptcha(
+        req.captchaVerification,
         SystemErrorCodeConstants.AUTH_LOGIN_CAPTCHA_CODE_ERROR,
-        req.captchaVerification ? '验证码服务未接入' : '验证码不能为空',
       );
     }
 
@@ -127,9 +130,9 @@ export class AuthService {
   /** 用户注册，对应芋道 AdminAuthServiceImpl#register */
   async register(req: AuthRegisterReqDto): Promise<AuthLoginRespVo> {
     if (this.config.captchaEnabled) {
-      throw exception(
+      await this.validateCaptcha(
+        req.captchaVerification,
         SystemErrorCodeConstants.AUTH_REGISTER_CAPTCHA_CODE_ERROR,
-        req.captchaVerification ? '验证码服务未接入' : '验证码不能为空',
       );
     }
     const user = await this.userService.registerUser(req.username, req.nickname, req.password);
@@ -138,11 +141,11 @@ export class AuthService {
 
   /** 发送短信验证码，对应芋道 AdminAuthServiceImpl#sendSmsCode */
   async sendSmsCode(req: AuthSmsSendReqDto): Promise<boolean> {
-    // 重置密码场景，需要校验图形验证码（本地默认关闭）
+    // 重置密码场景，需要校验滑块验证码（对应 yudao.captcha.enable）
     if (req.scene === 23 && this.config.captchaEnabled) {
-      throw exception(
+      await this.validateCaptcha(
+        req.captchaVerification,
         SystemErrorCodeConstants.AUTH_REGISTER_CAPTCHA_CODE_ERROR,
-        req.captchaVerification ? '验证码服务未接入' : '验证码不能为空',
       );
     }
     if (!(await this.userService.getUserByMobile(req.mobile))) {
@@ -318,6 +321,18 @@ export class AuthService {
       ],
       menus: this.buildMenuTree(menuList),
     };
+  }
+
+  /** 校验滑块验证码，失败时按场景抛出统一业务错误，对应芋道 validateCaptcha */
+  private async validateCaptcha(
+    captchaVerification: string | undefined,
+    errorCode: ErrorCode,
+  ): Promise<void> {
+    try {
+      await this.captchaService.verification(captchaVerification);
+    } catch (error) {
+      throw exception(errorCode, error instanceof Error ? error.message : '验证码校验失败');
+    }
   }
 
   private async createTokenAfterLoginSuccess(
