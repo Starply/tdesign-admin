@@ -10,6 +10,7 @@ import {
   type OperateLogMetadata,
 } from '../../../common/decorator/operate-log.decorator';
 import { UserTypeEnum } from '../../../common/enums/user-type.enum';
+import { CommonResult } from '../../../common/pojo/common-result';
 import { stringifySensitive } from '../../../common/utils/mask.util';
 import { OperateLogService } from './operate-log.service';
 
@@ -18,14 +19,16 @@ const ACTION_MAX_LENGTH = 2000;
 
 /** 从返回值中解析业务编号，对应芋道 @OperateLog 的 bizId 表达式 */
 function resolveBizId(result: unknown): bigint {
-  if (typeof result === 'bigint') {
-    return result;
+  // 拦截器顺序在响应包装之后，需要先拆出 CommonResult.data
+  const data = result instanceof CommonResult ? result.data : result;
+  if (typeof data === 'bigint') {
+    return data;
   }
-  if (typeof result === 'number' && Number.isInteger(result)) {
-    return BigInt(result);
+  if (typeof data === 'number' && Number.isInteger(data)) {
+    return BigInt(data);
   }
-  if (typeof result === 'string' && /^-?\d+$/.test(result)) {
-    return BigInt(result);
+  if (typeof data === 'string' && /^-?\d+$/.test(data)) {
+    return BigInt(data);
   }
   return 0n;
 }
