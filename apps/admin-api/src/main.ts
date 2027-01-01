@@ -71,7 +71,9 @@ async function bootstrap(): Promise<void> {
   }
 
   // 挂载 /infra/ws WebSocket 服务（原生 HTTP upgrade，不走全局 /admin-api 前缀）
-  app.get(WebSocketService).attach(app.getHttpServer());
+  if (config.websocketEnabled) {
+    app.get(WebSocketService).attach(app.getHttpServer());
+  }
   await app.listen(config.app.port);
   logger.log(`admin-api 已启动：http://127.0.0.1:${config.app.port}/${config.app.apiPrefix}`);
   if (config.swaggerEnabled) {

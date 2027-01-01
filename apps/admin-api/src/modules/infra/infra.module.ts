@@ -20,6 +20,7 @@ import { ApiErrorLogController } from './logger/api-error-log.controller';
 import { ApiAccessLogService, ApiErrorLogService } from './logger/api-log.service';
 import { RedisController } from './redis/redis.controller';
 import { SseController } from './sse/sse.controller';
+import { SseService } from './sse/sse.service';
 import { WebSocketService } from './websocket/websocket.service';
 
 /** Infra 模块：参数配置、文件、数据源、定时任务、日志、代码生成、WebSocket、Redis 监控、SSE 等基础设施能力 */
@@ -48,8 +49,9 @@ import { WebSocketService } from './websocket/websocket.service';
     ApiAccessLogService,
     ApiErrorLogService,
     CodegenService,
+    SseService,
     WebSocketService,
   ],
-  exports: [WebSocketService],
+  exports: [WebSocketService, SseService],
 })
 export class InfraModule {}

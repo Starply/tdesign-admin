@@ -4,6 +4,7 @@ import type { Duplex } from 'node:stream';
 
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 
+import { RealtimeService } from '../../../framework/realtime/realtime.service';
 import { TokenService } from '../../../framework/security/token.service';
 import { UserTypeEnum } from '../../../common/enums/user-type.enum';
 
@@ -31,7 +32,10 @@ export class WebSocketService implements OnModuleDestroy {
   private attached = false;
   private connectionSeq = 0;
 
-  constructor(private readonly tokenService: TokenService) {}
+  constructor(
+    private readonly tokenService: TokenService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   /** 挂载到 HTTP 服务器的 upgrade 事件 */
   attach(server: HttpServer): void {
@@ -108,18 +112,19 @@ export class WebSocketService implements OnModuleDestroy {
     };
     // 同一客户端重连时替换旧连接
     if (connection.clientId) {
-      for (const existing of this.connections.values()) {
-        if (
-          existing.clientId === connection.clientId &&
-          existing.userType === connection.userType &&
-          existing.userId === connection.userId
-        ) {
-          this.closeConnection(existing, 1000, '客户端重连');
-          this.connections.delete(existing.id);
-        }
-      }
+      this.realtime.closeByClientId(connection.userId, connection.userType, connection.clientId);
     }
     this.connections.set(connection.id, connection);
+    this.realtime.register({
+      id: connection.id,
+      transport: 'WEBSOCKET',
+      userId: connection.userId,
+      userType: connection.userType,
+      tenantId: connection.tenantId,
+      clientId: connection.clientId,
+      send: (type, content) => this.sendText(connection, JSON.stringify({ type, content })),
+      close: (reason) => this.closeConnection(connection, 1000, reason),
+    });
 
     socket.on('data', (chunk: Buffer) => this.onData(connection, chunk));
     socket.on('error', () => this.cleanup(connection));
@@ -264,19 +269,11 @@ export class WebSocketService implements OnModuleDestroy {
       text,
       single,
     };
-    const envelope = JSON.stringify({
-      type: 'demo-message-receive',
-      content: JSON.stringify(receive),
+    this.realtime.broadcast('demo-message-receive', JSON.stringify(receive), {
+      transport: 'WEBSOCKET',
+      userType: UserTypeEnum.ADMIN,
+      userId: single ? toUserId : undefined,
     });
-    for (const target of this.connections.values()) {
-      if (!target.open || target.userType !== UserTypeEnum.ADMIN) {
-        continue;
-      }
-      if (single && target.userId !== toUserId) {
-        continue;
-      }
-      this.sendText(target, envelope);
-    }
   }
 
   private sendText(connection: WsConnection, text: string): void {
@@ -325,5 +322,6 @@ export class WebSocketService implements OnModuleDestroy {
   private cleanup(connection: WsConnection): void {
     connection.open = false;
     this.connections.delete(connection.id);
+    this.realtime.unregister(connection.id);
   }
 }

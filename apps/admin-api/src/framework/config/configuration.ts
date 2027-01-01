@@ -29,6 +29,19 @@ export interface AppConfiguration {
   };
   captcha: {
     enabled: boolean;
+    /** 滑块验证码挑战的有效期（秒） */
+    expireSeconds: number;
+  };
+  sse: {
+    enable: boolean;
+    path: string;
+    /** 心跳间隔（毫秒） */
+    heartbeatInterval: number;
+    /** 断线重连间隔（毫秒），对应 EventSource 的 retry 字段 */
+    retryInterval: number;
+  };
+  websocket: {
+    enable: boolean;
   };
   accessLog: {
     enable: boolean;
@@ -74,12 +87,25 @@ function parsePercentage(value: string | undefined, fallback: number, name: stri
   return rate;
 }
 
+/** 解析正整数配置，例如心跳间隔、有效期 */
+function parsePositiveInt(value: string | undefined, fallback: number, name: string): number {
+  if (value === undefined || value === '') {
+    return fallback;
+  }
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`环境变量 ${name} 配置不正确：${value}`);
+  }
+  return parsed;
+}
+
 /** 读取环境变量并组装配置，对应芋道 application*.yaml 中的关键配置项 */
 export default function configuration(): AppConfiguration {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error('缺少环境变量 DATABASE_URL，请参考 .env.example 创建 .env 文件');
   }
+  const apiPrefix = process.env.API_PREFIX ?? 'admin-api';
 
   return {
     app: {
@@ -87,7 +113,7 @@ export default function configuration(): AppConfiguration {
       name: process.env.APP_NAME ?? 'yudao-server',
       version: process.env.APP_VERSION ?? '1.0.0',
       port: parsePort(process.env.PORT, 48080, 'PORT'),
-      apiPrefix: process.env.API_PREFIX ?? 'admin-api',
+      apiPrefix,
     },
     database: {
       url: databaseUrl,
@@ -112,6 +138,21 @@ export default function configuration(): AppConfiguration {
     captcha: {
       // 对应 yudao.captcha.enable，本地与 Java 本地环境一致默认关闭滑块验证码
       enabled: parseBoolean(process.env.CAPTCHA_ENABLE, false),
+      expireSeconds: parsePositiveInt(process.env.CAPTCHA_EXPIRE_SECONDS, 120, 'CAPTCHA_EXPIRE_SECONDS'),
+    },
+    sse: {
+      // 对应 yudao.sse.enable / yudao.sse.path
+      enable: parseBoolean(process.env.SSE_ENABLE, false),
+      path: process.env.SSE_PATH || `/${apiPrefix}/infra/sse`,
+      heartbeatInterval: parsePositiveInt(
+        process.env.SSE_HEARTBEAT_INTERVAL_MS,
+        30_000,
+        'SSE_HEARTBEAT_INTERVAL_MS',
+      ),
+      retryInterval: parsePositiveInt(process.env.SSE_RETRY_INTERVAL_MS, 3_000, 'SSE_RETRY_INTERVAL_MS'),
+    },
+    websocket: {
+      enable: parseBoolean(process.env.WEBSOCKET_ENABLE, true),
     },
     accessLog: {
       // 对应 yudao.access-log.enable
