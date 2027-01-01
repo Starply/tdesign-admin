@@ -16,6 +16,7 @@ export class AppConfigService {
       security: configService.getOrThrow<AppConfiguration['security']>('security'),
       tenant: configService.getOrThrow<AppConfiguration['tenant']>('tenant'),
       captcha: configService.getOrThrow<AppConfiguration['captcha']>('captcha'),
+      accessLog: configService.getOrThrow<AppConfiguration['accessLog']>('accessLog'),
       swagger: configService.getOrThrow<AppConfiguration['swagger']>('swagger'),
     };
   }
@@ -42,6 +43,10 @@ export class AppConfigService {
 
   get captchaEnabled(): boolean {
     return this.config.captcha.enabled;
+  }
+
+  get accessLog(): AppConfiguration['accessLog'] {
+    return this.config.accessLog;
   }
 
   get swaggerEnabled(): boolean {

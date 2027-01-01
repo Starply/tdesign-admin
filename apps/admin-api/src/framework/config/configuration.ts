@@ -30,6 +30,11 @@ export interface AppConfiguration {
   captcha: {
     enabled: boolean;
   };
+  accessLog: {
+    enable: boolean;
+    sampleRate: number;
+    slowThresholdMs: number;
+  };
   swagger: {
     enabled: boolean;
   };
@@ -55,6 +60,18 @@ function parseList(value: string | undefined): string[] {
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+/** 解析 0-100 的百分比配置 */
+function parsePercentage(value: string | undefined, fallback: number, name: string): number {
+  if (value === undefined || value === '') {
+    return fallback;
+  }
+  const rate = Number.parseInt(value, 10);
+  if (!Number.isInteger(rate) || rate < 0 || rate > 100) {
+    throw new Error(`环境变量 ${name} 配置不正确：${value}`);
+  }
+  return rate;
 }
 
 /** 读取环境变量并组装配置，对应芋道 application*.yaml 中的关键配置项 */
@@ -95,6 +112,13 @@ export default function configuration(): AppConfiguration {
     captcha: {
       // 对应 yudao.captcha.enable，本地与 Java 本地环境一致默认关闭滑块验证码
       enabled: parseBoolean(process.env.CAPTCHA_ENABLE, false),
+    },
+    accessLog: {
+      // 对应 yudao.access-log.enable
+      enable: parseBoolean(process.env.ACCESS_LOG_ENABLE, true),
+      // 采样率（百分比）：错误请求与慢请求不受采样限制，始终落库
+      sampleRate: parsePercentage(process.env.ACCESS_LOG_SAMPLE_RATE, 100, 'ACCESS_LOG_SAMPLE_RATE'),
+      slowThresholdMs: Number.parseInt(process.env.ACCESS_LOG_SLOW_THRESHOLD_MS ?? '500', 10) || 500,
     },
     swagger: {
       enabled: parseBoolean(process.env.SWAGGER_ENABLE, true),
