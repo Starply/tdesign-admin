@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { TenantService } from '../tenant/tenant.service';
 import { requireIdParam, toBigIntIds, toNumberIds } from '../utils/system.util';
@@ -32,6 +33,7 @@ export class PermissionController {
   @Post('assign-role-menu')
   @HttpCode(200)
   @PreAuthorize('system:permission:assign-role-menu')
+  @OperateLog('权限分配', '赋予角色菜单')
   @ApiOperation({ summary: '赋予角色菜单' })
   async assignRoleMenu(@Body() reqVO: PermissionAssignRoleMenuReqDto) {
     let menuIds = toBigIntIds(reqVO.menuIds);
@@ -46,6 +48,7 @@ export class PermissionController {
   @Post('assign-role-data-scope')
   @HttpCode(200)
   @PreAuthorize('system:permission:assign-role-data-scope')
+  @OperateLog('权限分配', '赋予角色数据权限')
   @ApiOperation({ summary: '赋予角色数据权限' })
   async assignRoleDataScope(@Body() reqVO: PermissionAssignRoleDataScopeReqDto) {
     await this.permissionService.assignRoleDataScope(
@@ -69,6 +72,7 @@ export class PermissionController {
   @Post('assign-user-role')
   @HttpCode(200)
   @PreAuthorize('system:permission:assign-user-role')
+  @OperateLog('权限分配', '赋予用户角色')
   @ApiOperation({ summary: '赋予用户角色' })
   async assignUserRole(@Body() reqVO: PermissionAssignUserRoleReqDto) {
     await this.permissionService.assignUserRole(BigInt(reqVO.userId), toBigIntIds(reqVO.roleIds));

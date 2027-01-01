@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import { toSocialClientRespVo } from '../mappers/system.mappers';
@@ -25,6 +26,7 @@ export class SocialClientController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:social-client:create')
+  @OperateLog('社交客户端', '创建社交客户端')
   @ApiOperation({ summary: '创建社交客户端' })
   createSocialClient(@Body() reqVO: SocialClientSaveReqDto) {
     return this.socialClientService.createSocialClient(reqVO);
@@ -32,6 +34,7 @@ export class SocialClientController {
 
   @Put('update')
   @PreAuthorize('system:social-client:update')
+  @OperateLog('社交客户端', '更新社交客户端')
   @ApiOperation({ summary: '更新社交客户端' })
   async updateSocialClient(@Body() reqVO: SocialClientSaveReqDto) {
     await this.socialClientService.updateSocialClient(reqVO);
@@ -40,6 +43,7 @@ export class SocialClientController {
 
   @Delete('delete')
   @PreAuthorize('system:social-client:delete')
+  @OperateLog('社交客户端', '删除社交客户端')
   @ApiOperation({ summary: '删除社交客户端' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteSocialClient(@Query('id') id?: string) {
@@ -49,6 +53,7 @@ export class SocialClientController {
 
   @Delete('delete-list')
   @PreAuthorize('system:social-client:delete')
+  @OperateLog('社交客户端', '批量删除社交客户端')
   @ApiOperation({ summary: '批量删除社交客户端' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteSocialClientList(@Query('ids') ids?: string | string[]) {

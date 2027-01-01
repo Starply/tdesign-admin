@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { exception } from '../../../common/exception/service-exception.util';
 import { PageResult } from '../../../common/pojo/page-result';
@@ -42,6 +43,7 @@ export class ConfigController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('infra:config:create')
+  @OperateLog('参数配置', '创建参数配置')
   @ApiOperation({ summary: '创建参数配置' })
   createConfig(@Body() reqVO: ConfigSaveReqDto) {
     return this.configService.createConfig(reqVO);
@@ -49,6 +51,7 @@ export class ConfigController {
 
   @Put('update')
   @PreAuthorize('infra:config:update')
+  @OperateLog('参数配置', '修改参数配置')
   @ApiOperation({ summary: '修改参数配置' })
   async updateConfig(@Body() reqVO: ConfigSaveReqDto) {
     await this.configService.updateConfig(reqVO);
@@ -57,6 +60,7 @@ export class ConfigController {
 
   @Delete('delete')
   @PreAuthorize('infra:config:delete')
+  @OperateLog('参数配置', '删除参数配置')
   @ApiOperation({ summary: '删除参数配置' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteConfig(@Query('id') id?: string) {
@@ -66,6 +70,7 @@ export class ConfigController {
 
   @Delete('delete-list')
   @PreAuthorize('infra:config:delete')
+  @OperateLog('参数配置', '批量删除参数配置')
   @ApiOperation({ summary: '批量删除参数配置' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteConfigList(@Query('ids') ids?: string | string[]) {

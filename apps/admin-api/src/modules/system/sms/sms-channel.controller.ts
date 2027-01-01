@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import {
@@ -28,6 +29,7 @@ export class SmsChannelController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:sms-channel:create')
+  @OperateLog('短信渠道', '创建短信渠道')
   @ApiOperation({ summary: '创建短信渠道' })
   createSmsChannel(@Body() reqVO: SmsChannelSaveReqDto) {
     return this.smsChannelService.createSmsChannel(reqVO);
@@ -35,6 +37,7 @@ export class SmsChannelController {
 
   @Put('update')
   @PreAuthorize('system:sms-channel:update')
+  @OperateLog('短信渠道', '更新短信渠道')
   @ApiOperation({ summary: '更新短信渠道' })
   async updateSmsChannel(@Body() reqVO: SmsChannelSaveReqDto) {
     await this.smsChannelService.updateSmsChannel(reqVO);
@@ -43,6 +46,7 @@ export class SmsChannelController {
 
   @Delete('delete')
   @PreAuthorize('system:sms-channel:delete')
+  @OperateLog('短信渠道', '删除短信渠道')
   @ApiOperation({ summary: '删除短信渠道' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteSmsChannel(@Query('id') id?: string) {
@@ -52,6 +56,7 @@ export class SmsChannelController {
 
   @Delete('delete-list')
   @PreAuthorize('system:sms-channel:delete')
+  @OperateLog('短信渠道', '批量删除短信渠道')
   @ApiOperation({ summary: '批量删除短信渠道' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteSmsChannelList(@Query('ids') ids?: string | string[]) {

@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { toDeptRespVo, toDeptSimpleRespVo } from '../mappers/system.mappers';
@@ -25,6 +26,7 @@ export class DeptController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:dept:create')
+  @OperateLog('部门管理', '创建部门')
   @ApiOperation({ summary: '创建部门' })
   createDept(@Body() reqVO: DeptSaveReqDto) {
     return this.deptService.createDept(reqVO);
@@ -32,6 +34,7 @@ export class DeptController {
 
   @Put('update')
   @PreAuthorize('system:dept:update')
+  @OperateLog('部门管理', '更新部门')
   @ApiOperation({ summary: '更新部门' })
   async updateDept(@Body() reqVO: DeptSaveReqDto) {
     await this.deptService.updateDept(reqVO);
@@ -40,6 +43,7 @@ export class DeptController {
 
   @Delete('delete')
   @PreAuthorize('system:dept:delete')
+  @OperateLog('部门管理', '删除部门')
   @ApiOperation({ summary: '删除部门' })
   @ApiQuery({ name: 'id', required: true, description: '部门编号' })
   async deleteDept(@Query('id') id?: string) {
@@ -49,6 +53,7 @@ export class DeptController {
 
   @Delete('delete-list')
   @PreAuthorize('system:dept:delete')
+  @OperateLog('部门管理', '批量删除部门')
   @ApiOperation({ summary: '批量删除部门' })
   @ApiQuery({ name: 'ids', required: true, description: '部门编号列表，逗号分隔' })
   async deleteDeptList(@Query('ids') ids?: string | string[]) {

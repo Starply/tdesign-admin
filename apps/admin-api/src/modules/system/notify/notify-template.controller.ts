@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { PageResult } from '../../../common/pojo/page-result';
@@ -33,6 +34,7 @@ export class NotifyTemplateController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:notify-template:create')
+  @OperateLog('站内信模版', '创建站内信模版')
   @ApiOperation({ summary: '创建站内信模版' })
   createNotifyTemplate(@Body() reqVO: NotifyTemplateSaveReqDto) {
     return this.notifyTemplateService.createNotifyTemplate(reqVO);
@@ -40,6 +42,7 @@ export class NotifyTemplateController {
 
   @Put('update')
   @PreAuthorize('system:notify-template:update')
+  @OperateLog('站内信模版', '更新站内信模版')
   @ApiOperation({ summary: '更新站内信模版' })
   async updateNotifyTemplate(@Body() reqVO: NotifyTemplateSaveReqDto) {
     await this.notifyTemplateService.updateNotifyTemplate(reqVO);
@@ -48,6 +51,7 @@ export class NotifyTemplateController {
 
   @Delete('delete')
   @PreAuthorize('system:notify-template:delete')
+  @OperateLog('站内信模版', '删除站内信模版')
   @ApiOperation({ summary: '删除站内信模版' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteNotifyTemplate(@Query('id') id?: string) {
@@ -57,6 +61,7 @@ export class NotifyTemplateController {
 
   @Delete('delete-list')
   @PreAuthorize('system:notify-template:delete')
+  @OperateLog('站内信模版', '批量删除站内信模版')
   @ApiOperation({ summary: '批量删除站内信模版' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteNotifyTemplateList(@Query('ids') ids?: string | string[]) {
@@ -98,6 +103,7 @@ export class NotifyTemplateController {
   @Post('send-notify')
   @HttpCode(200)
   @PreAuthorize('system:notify-template:send-notify')
+  @OperateLog('站内信模版', '发送站内信')
   @ApiOperation({ summary: '发送站内信' })
   sendNotify(@Body() reqVO: NotifyTemplateSendReqDto) {
     return this.notifyTemplateService.sendNotify(reqVO);

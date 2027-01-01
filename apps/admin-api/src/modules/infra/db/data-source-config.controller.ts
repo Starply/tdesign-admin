@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import {
   requireIdListParam,
@@ -27,6 +28,7 @@ export class DataSourceConfigController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('infra:data-source-config:create')
+  @OperateLog('数据源配置', '创建数据源配置')
   @ApiOperation({ summary: '创建数据源配置' })
   createDataSourceConfig(@Body() reqVO: DataSourceConfigSaveReqDto) {
     return this.dataSourceConfigService.createDataSourceConfig(reqVO);
@@ -34,6 +36,7 @@ export class DataSourceConfigController {
 
   @Put('update')
   @PreAuthorize('infra:data-source-config:update')
+  @OperateLog('数据源配置', '修改数据源配置')
   @ApiOperation({ summary: '修改数据源配置' })
   async updateDataSourceConfig(@Body() reqVO: DataSourceConfigSaveReqDto) {
     await this.dataSourceConfigService.updateDataSourceConfig(reqVO);
@@ -42,6 +45,7 @@ export class DataSourceConfigController {
 
   @Delete('delete')
   @PreAuthorize('infra:data-source-config:delete')
+  @OperateLog('数据源配置', '删除数据源配置')
   @ApiOperation({ summary: '删除数据源配置' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteDataSourceConfig(@Query('id') id?: string) {
@@ -51,6 +55,7 @@ export class DataSourceConfigController {
 
   @Delete('delete-list')
   @PreAuthorize('infra:data-source-config:delete')
+  @OperateLog('数据源配置', '批量删除数据源配置')
   @ApiOperation({ summary: '批量删除数据源配置' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteDataSourceConfigList(@Query('ids') ids?: string | string[]) {

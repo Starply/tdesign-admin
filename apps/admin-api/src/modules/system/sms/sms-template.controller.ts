@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { PageResult } from '../../../common/pojo/page-result';
@@ -44,6 +45,7 @@ export class SmsTemplateController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:sms-template:create')
+  @OperateLog('短信模板', '创建短信模板')
   @ApiOperation({ summary: '创建短信模板' })
   createSmsTemplate(@Body() reqVO: SmsTemplateSaveReqDto) {
     return this.smsTemplateService.createSmsTemplate(reqVO);
@@ -51,6 +53,7 @@ export class SmsTemplateController {
 
   @Put('update')
   @PreAuthorize('system:sms-template:update')
+  @OperateLog('短信模板', '更新短信模板')
   @ApiOperation({ summary: '更新短信模板' })
   async updateSmsTemplate(@Body() reqVO: SmsTemplateSaveReqDto) {
     await this.smsTemplateService.updateSmsTemplate(reqVO);
@@ -59,6 +62,7 @@ export class SmsTemplateController {
 
   @Delete('delete')
   @PreAuthorize('system:sms-template:delete')
+  @OperateLog('短信模板', '删除短信模板')
   @ApiOperation({ summary: '删除短信模板' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteSmsTemplate(@Query('id') id?: string) {
@@ -68,6 +72,7 @@ export class SmsTemplateController {
 
   @Delete('delete-list')
   @PreAuthorize('system:sms-template:delete')
+  @OperateLog('短信模板', '批量删除短信模板')
   @ApiOperation({ summary: '批量删除短信模板' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteSmsTemplateList(@Query('ids') ids?: string | string[]) {
@@ -163,6 +168,7 @@ export class SmsTemplateController {
   @Post('send-sms')
   @HttpCode(200)
   @PreAuthorize('system:sms-template:send-sms')
+  @OperateLog('短信模板', '发送短信')
   @ApiOperation({ summary: '发送短信' })
   sendSms(@Body() reqVO: SmsTemplateSendReqDto) {
     return this.smsTemplateService.sendSms(reqVO);

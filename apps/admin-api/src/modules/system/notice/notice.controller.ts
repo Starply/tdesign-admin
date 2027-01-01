@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import { toNoticeRespVo } from '../mappers/system.mappers';
@@ -25,6 +26,7 @@ export class NoticeController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:notice:create')
+  @OperateLog('通知公告', '创建通知公告')
   @ApiOperation({ summary: '创建通知公告' })
   createNotice(@Body() reqVO: NoticeSaveReqDto) {
     return this.noticeService.createNotice(reqVO);
@@ -32,6 +34,7 @@ export class NoticeController {
 
   @Put('update')
   @PreAuthorize('system:notice:update')
+  @OperateLog('通知公告', '修改通知公告')
   @ApiOperation({ summary: '修改通知公告' })
   async updateNotice(@Body() reqVO: NoticeSaveReqDto) {
     await this.noticeService.updateNotice(reqVO);
@@ -40,6 +43,7 @@ export class NoticeController {
 
   @Delete('delete')
   @PreAuthorize('system:notice:delete')
+  @OperateLog('通知公告', '删除通知公告')
   @ApiOperation({ summary: '删除通知公告' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteNotice(@Query('id') id?: string) {
@@ -49,6 +53,7 @@ export class NoticeController {
 
   @Delete('delete-list')
   @PreAuthorize('system:notice:delete')
+  @OperateLog('通知公告', '批量删除通知公告')
   @ApiOperation({ summary: '批量删除通知公告' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteNoticeList(@Query('ids') ids?: string | string[]) {
@@ -79,6 +84,7 @@ export class NoticeController {
   @Post('push')
   @HttpCode(200)
   @PreAuthorize('system:notice:update')
+  @OperateLog('通知公告', '推送通知公告')
   @ApiOperation({ summary: '推送通知公告（WebSocket 或 SSE）' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   @ApiQuery({

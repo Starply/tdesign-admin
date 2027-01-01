@@ -15,6 +15,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { GlobalErrorCodeConstants } from '../../../common/exception/global-error-code.constants';
@@ -52,6 +53,7 @@ export class UserController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:user:create')
+  @OperateLog('用户管理', '新增用户')
   @ApiOperation({ summary: '新增用户' })
   createUser(@Body() reqVO: UserSaveReqDto) {
     return this.userService.createUser(reqVO);
@@ -59,6 +61,7 @@ export class UserController {
 
   @Put('update')
   @PreAuthorize('system:user:update')
+  @OperateLog('用户管理', '修改用户')
   @ApiOperation({ summary: '修改用户' })
   async updateUser(@Body() reqVO: UserSaveReqDto) {
     await this.userService.updateUser(reqVO);
@@ -67,6 +70,7 @@ export class UserController {
 
   @Delete('delete')
   @PreAuthorize('system:user:delete')
+  @OperateLog('用户管理', '删除用户')
   @ApiOperation({ summary: '删除用户' })
   async deleteUser(@Query('id') id?: string) {
     await this.userService.deleteUser(requireIdParam(id, 'id'));
@@ -75,6 +79,7 @@ export class UserController {
 
   @Delete('delete-list')
   @PreAuthorize('system:user:delete')
+  @OperateLog('用户管理', '批量删除用户')
   @ApiOperation({ summary: '批量删除用户' })
   async deleteUserList(@Query('ids') ids?: string | string[]) {
     await this.userService.deleteUserList(requireIdListParam(ids, 'ids'));
@@ -83,6 +88,7 @@ export class UserController {
 
   @Put('update-password')
   @PreAuthorize('system:user:update-password')
+  @OperateLog('用户管理', '重置用户密码')
   @ApiOperation({ summary: '重置用户密码' })
   async updateUserPassword(@Body() reqVO: UserUpdatePasswordReqDto) {
     await this.userService.updateUserPassword(BigInt(reqVO.id), reqVO.password);
@@ -91,6 +97,7 @@ export class UserController {
 
   @Put('update-status')
   @PreAuthorize('system:user:update')
+  @OperateLog('用户管理', '修改用户状态')
   @ApiOperation({ summary: '修改用户状态' })
   async updateUserStatus(@Body() reqVO: UserUpdateStatusReqDto) {
     await this.userService.updateUserStatus(BigInt(reqVO.id), reqVO.status);
@@ -222,6 +229,7 @@ export class UserController {
   @Post('import')
   @HttpCode(200)
   @PreAuthorize('system:user:import')
+  @OperateLog('用户管理', '导入用户')
   @UseInterceptors(FileInterceptor('file'))
   @ApiOperation({ summary: '导入用户' })
   async importUsers(

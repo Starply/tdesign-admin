@@ -13,6 +13,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { buildExcelBuffer, sendExcel, type ExcelColumn } from '../../../common/utils/excel.util';
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { PageResult } from '../../../common/pojo/page-result';
@@ -33,6 +34,7 @@ export class RoleController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:role:create')
+  @OperateLog('角色管理', '创建角色')
   @ApiOperation({ summary: '创建角色' })
   createRole(@Body() reqVO: RoleSaveReqDto) {
     return this.roleService.createRole(reqVO);
@@ -40,6 +42,7 @@ export class RoleController {
 
   @Put('update')
   @PreAuthorize('system:role:update')
+  @OperateLog('角色管理', '修改角色')
   @ApiOperation({ summary: '修改角色' })
   async updateRole(@Body() reqVO: RoleSaveReqDto) {
     await this.roleService.updateRole(reqVO);
@@ -48,6 +51,7 @@ export class RoleController {
 
   @Delete('delete')
   @PreAuthorize('system:role:delete')
+  @OperateLog('角色管理', '删除角色')
   @ApiOperation({ summary: '删除角色' })
   async deleteRole(@Query('id') id?: string) {
     await this.roleService.deleteRole(requireIdParam(id, 'id'));
@@ -56,6 +60,7 @@ export class RoleController {
 
   @Delete('delete-list')
   @PreAuthorize('system:role:delete')
+  @OperateLog('角色管理', '批量删除角色')
   @ApiOperation({ summary: '批量删除角色' })
   async deleteRoleList(@Query('ids') ids?: string | string[]) {
     await this.roleService.deleteRoleList(requireIdListParam(ids, 'ids'));

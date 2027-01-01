@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { toMenuRespVo, toMenuSimpleRespVo } from '../mappers/system.mappers';
@@ -25,6 +26,7 @@ export class MenuController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:menu:create')
+  @OperateLog('菜单管理', '创建菜单')
   @ApiOperation({ summary: '创建菜单' })
   createMenu(@Body() reqVO: MenuSaveReqDto) {
     return this.menuService.createMenu(reqVO);
@@ -32,6 +34,7 @@ export class MenuController {
 
   @Put('update')
   @PreAuthorize('system:menu:update')
+  @OperateLog('菜单管理', '修改菜单')
   @ApiOperation({ summary: '修改菜单' })
   async updateMenu(@Body() reqVO: MenuSaveReqDto) {
     await this.menuService.updateMenu(reqVO);
@@ -40,6 +43,7 @@ export class MenuController {
 
   @Delete('delete')
   @PreAuthorize('system:menu:delete')
+  @OperateLog('菜单管理', '删除菜单')
   @ApiOperation({ summary: '删除菜单' })
   async deleteMenu(@Query('id') id?: string) {
     await this.menuService.deleteMenu(requireIdParam(id, 'id'));
@@ -48,6 +52,7 @@ export class MenuController {
 
   @Delete('delete-list')
   @PreAuthorize('system:menu:delete')
+  @OperateLog('菜单管理', '批量删除菜单')
   @ApiOperation({ summary: '批量删除菜单' })
   async deleteMenuList(@Query('ids') ids?: string | string[]) {
     await this.menuService.deleteMenuList(requireIdListParam(ids, 'ids'));

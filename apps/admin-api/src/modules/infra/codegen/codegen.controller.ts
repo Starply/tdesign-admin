@@ -13,6 +13,7 @@ import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { RequestContext } from '../../../common/context/request-context';
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import {
@@ -91,6 +92,7 @@ export class CodegenController {
   @Post('create-list')
   @HttpCode(200)
   @PreAuthorize('infra:codegen:create')
+  @OperateLog('代码生成', '创建表定义')
   @ApiOperation({ summary: '基于数据库的表结构，创建代码生成器的表和字段定义' })
   async createCodegenList(@Body() reqVO: CodegenCreateListReqDto) {
     const nickname = RequestContext.getLoginUser()?.info?.nickname || 'admin';
@@ -99,6 +101,7 @@ export class CodegenController {
 
   @Put('update')
   @PreAuthorize('infra:codegen:update')
+  @OperateLog('代码生成', '更新表定义')
   @ApiOperation({ summary: '更新数据库的表和字段定义' })
   async updateCodegen(@Body() reqVO: CodegenUpdateReqDto) {
     await this.codegenService.updateCodegen(reqVO);
@@ -107,6 +110,7 @@ export class CodegenController {
 
   @Put('sync-from-db')
   @PreAuthorize('infra:codegen:update')
+  @OperateLog('代码生成', '同步表定义')
   @ApiOperation({ summary: '基于数据库的表结构，同步数据库的表和字段定义' })
   @ApiQuery({ name: 'tableId', required: true, description: '表编号' })
   async syncCodegenFromDB(@Query('tableId') tableId?: string) {
@@ -118,6 +122,7 @@ export class CodegenController {
 
   @Delete('delete')
   @PreAuthorize('infra:codegen:delete')
+  @OperateLog('代码生成', '删除表定义')
   @ApiOperation({ summary: '删除数据库的表和字段定义' })
   @ApiQuery({ name: 'tableId', required: true, description: '表编号' })
   async deleteCodegen(@Query('tableId') tableId?: string) {
@@ -127,6 +132,7 @@ export class CodegenController {
 
   @Delete('delete-list')
   @PreAuthorize('infra:codegen:delete')
+  @OperateLog('代码生成', '批量删除表定义')
   @ApiOperation({ summary: '批量删除数据库的表和字段定义' })
   @ApiQuery({ name: 'tableIds', required: true, description: '表编号列表' })
   async deleteCodegenList(@Query('tableIds') tableIds?: string | string[]) {

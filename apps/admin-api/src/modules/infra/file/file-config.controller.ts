@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import {
@@ -28,6 +29,7 @@ export class FileConfigController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('infra:file-config:create')
+  @OperateLog('文件配置', '创建文件配置')
   @ApiOperation({ summary: '创建文件配置' })
   createFileConfig(@Body() reqVO: FileConfigSaveReqDto) {
     return this.fileConfigService.createFileConfig(reqVO);
@@ -35,6 +37,7 @@ export class FileConfigController {
 
   @Put('update')
   @PreAuthorize('infra:file-config:update')
+  @OperateLog('文件配置', '更新文件配置')
   @ApiOperation({ summary: '更新文件配置' })
   async updateFileConfig(@Body() reqVO: FileConfigSaveReqDto) {
     await this.fileConfigService.updateFileConfig(reqVO);
@@ -43,6 +46,7 @@ export class FileConfigController {
 
   @Put('update-master')
   @PreAuthorize('infra:file-config:update')
+  @OperateLog('文件配置', '设置为主配置')
   @ApiOperation({ summary: '设置为主配置' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async updateFileConfigMaster(@Query('id') id?: string) {
@@ -52,6 +56,7 @@ export class FileConfigController {
 
   @Delete('delete')
   @PreAuthorize('infra:file-config:delete')
+  @OperateLog('文件配置', '删除文件配置')
   @ApiOperation({ summary: '删除文件配置' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteFileConfig(@Query('id') id?: string) {
@@ -61,6 +66,7 @@ export class FileConfigController {
 
   @Delete('delete-list')
   @PreAuthorize('infra:file-config:delete')
+  @OperateLog('文件配置', '批量删除文件配置')
   @ApiOperation({ summary: '批量删除文件配置' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteFileConfigList(@Query('ids') ids?: string | string[]) {

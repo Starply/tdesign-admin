@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PermitAll } from '../../../common/decorator/permit-all.decorator';
 import { TenantIgnore } from '../../../common/decorator/tenant-ignore.decorator';
@@ -98,6 +99,7 @@ export class TenantController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:tenant:create')
+  @OperateLog('租户管理', '创建租户')
   @ApiOperation({ summary: '创建租户' })
   createTenant(@Body() reqVO: TenantSaveReqDto) {
     return this.tenantService.createTenant(reqVO);
@@ -105,6 +107,7 @@ export class TenantController {
 
   @Put('update')
   @PreAuthorize('system:tenant:update')
+  @OperateLog('租户管理', '更新租户')
   @ApiOperation({ summary: '更新租户' })
   async updateTenant(@Body() reqVO: TenantSaveReqDto) {
     await this.tenantService.updateTenant(reqVO);
@@ -113,6 +116,7 @@ export class TenantController {
 
   @Delete('delete')
   @PreAuthorize('system:tenant:delete')
+  @OperateLog('租户管理', '删除租户')
   @ApiOperation({ summary: '删除租户' })
   @ApiQuery({ name: 'id', required: true, description: '租户编号' })
   async deleteTenant(@Query('id') id?: string) {
@@ -122,6 +126,7 @@ export class TenantController {
 
   @Delete('delete-list')
   @PreAuthorize('system:tenant:delete')
+  @OperateLog('租户管理', '批量删除租户')
   @ApiOperation({ summary: '批量删除租户' })
   @ApiQuery({ name: 'ids', required: true, description: '租户编号列表，逗号分隔' })
   async deleteTenantList(@Query('ids') ids?: string | string[]) {

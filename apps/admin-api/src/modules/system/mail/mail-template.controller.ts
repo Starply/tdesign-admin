@@ -11,6 +11,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
 import { RequestContext } from '../../../common/context/request-context';
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { GlobalErrorCodeConstants } from '../../../common/exception/global-error-code.constants';
@@ -36,6 +37,7 @@ export class MailTemplateController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:mail-template:create')
+  @OperateLog('邮件模版', '创建邮件模版')
   @ApiOperation({ summary: '创建邮件模版' })
   createMailTemplate(@Body() reqVO: MailTemplateSaveReqDto) {
     return this.mailTemplateService.createMailTemplate(reqVO);
@@ -43,6 +45,7 @@ export class MailTemplateController {
 
   @Put('update')
   @PreAuthorize('system:mail-template:update')
+  @OperateLog('邮件模版', '修改邮件模版')
   @ApiOperation({ summary: '修改邮件模版' })
   async updateMailTemplate(@Body() reqVO: MailTemplateSaveReqDto) {
     await this.mailTemplateService.updateMailTemplate(reqVO);
@@ -51,6 +54,7 @@ export class MailTemplateController {
 
   @Delete('delete')
   @PreAuthorize('system:mail-template:delete')
+  @OperateLog('邮件模版', '删除邮件模版')
   @ApiOperation({ summary: '删除邮件模版' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteMailTemplate(@Query('id') id?: string) {
@@ -60,6 +64,7 @@ export class MailTemplateController {
 
   @Delete('delete-list')
   @PreAuthorize('system:mail-template:delete')
+  @OperateLog('邮件模版', '批量删除邮件模版')
   @ApiOperation({ summary: '批量删除邮件模版' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteMailTemplateList(@Query('ids') ids?: string | string[]) {
@@ -103,6 +108,7 @@ export class MailTemplateController {
   @Post('send-mail')
   @HttpCode(200)
   @PreAuthorize('system:mail-template:send-mail')
+  @OperateLog('邮件模版', '发送邮件')
   @ApiOperation({ summary: '发送邮件' })
   async sendMail(@Body() reqVO: MailTemplateSendReqDto) {
     const userId = RequestContext.getLoginUserId();

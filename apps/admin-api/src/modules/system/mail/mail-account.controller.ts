@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import {
@@ -28,6 +29,7 @@ export class MailAccountController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:mail-account:create')
+  @OperateLog('邮箱账号', '创建邮箱账号')
   @ApiOperation({ summary: '创建邮箱账号' })
   createMailAccount(@Body() reqVO: MailAccountSaveReqDto) {
     return this.mailAccountService.createMailAccount(reqVO);
@@ -35,6 +37,7 @@ export class MailAccountController {
 
   @Put('update')
   @PreAuthorize('system:mail-account:update')
+  @OperateLog('邮箱账号', '修改邮箱账号')
   @ApiOperation({ summary: '修改邮箱账号' })
   async updateMailAccount(@Body() reqVO: MailAccountSaveReqDto) {
     await this.mailAccountService.updateMailAccount(reqVO);
@@ -43,6 +46,7 @@ export class MailAccountController {
 
   @Delete('delete')
   @PreAuthorize('system:mail-account:delete')
+  @OperateLog('邮箱账号', '删除邮箱账号')
   @ApiOperation({ summary: '删除邮箱账号' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteMailAccount(@Query('id') id?: string) {
@@ -52,6 +56,7 @@ export class MailAccountController {
 
   @Delete('delete-list')
   @PreAuthorize('system:mail-account:delete')
+  @OperateLog('邮箱账号', '批量删除邮箱账号')
   @ApiOperation({ summary: '批量删除邮箱账号' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteMailAccountList(@Query('ids') ids?: string | string[]) {

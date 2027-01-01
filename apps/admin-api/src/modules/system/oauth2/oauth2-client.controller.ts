@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import { toOAuth2ClientRespVo } from '../mappers/system.mappers';
@@ -25,6 +26,7 @@ export class OAuth2ClientController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:oauth2-client:create')
+  @OperateLog('OAuth2 客户端', '创建 OAuth2 客户端')
   @ApiOperation({ summary: '创建 OAuth2 客户端' })
   createOAuth2Client(@Body() reqVO: OAuth2ClientSaveReqDto) {
     return this.oauth2ClientService.createOAuth2Client(reqVO);
@@ -32,6 +34,7 @@ export class OAuth2ClientController {
 
   @Put('update')
   @PreAuthorize('system:oauth2-client:update')
+  @OperateLog('OAuth2 客户端', '更新 OAuth2 客户端')
   @ApiOperation({ summary: '更新 OAuth2 客户端' })
   async updateOAuth2Client(@Body() reqVO: OAuth2ClientSaveReqDto) {
     await this.oauth2ClientService.updateOAuth2Client(reqVO);
@@ -40,6 +43,7 @@ export class OAuth2ClientController {
 
   @Delete('delete')
   @PreAuthorize('system:oauth2-client:delete')
+  @OperateLog('OAuth2 客户端', '删除 OAuth2 客户端')
   @ApiOperation({ summary: '删除 OAuth2 客户端' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteOAuth2Client(@Query('id') id?: string) {
@@ -49,6 +53,7 @@ export class OAuth2ClientController {
 
   @Delete('delete-list')
   @PreAuthorize('system:oauth2-client:delete')
+  @OperateLog('OAuth2 客户端', '批量删除 OAuth2 客户端')
   @ApiOperation({ summary: '批量删除 OAuth2 客户端' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteOAuth2ClientList(@Query('ids') ids?: string | string[]) {

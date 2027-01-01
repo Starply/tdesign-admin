@@ -15,6 +15,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBody, ApiConsumes, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PermitAll } from '../../../common/decorator/permit-all.decorator';
 import { TenantIgnore } from '../../../common/decorator/tenant-ignore.decorator';
@@ -47,6 +48,7 @@ export class FileController {
       required: ['file'],
     },
   })
+  @OperateLog('文件管理', '上传文件')
   @ApiOperation({ summary: '上传文件' })
   @UseInterceptors(FileInterceptor('file'))
   uploadFile(
@@ -69,6 +71,7 @@ export class FileController {
 
   @Post('create')
   @HttpCode(200)
+  @OperateLog('文件管理', '创建文件记录')
   @ApiOperation({ summary: '创建文件记录' })
   createFile(@Body() reqVO: FileCreateReqDto) {
     return this.fileService.createFile(reqVO);
@@ -96,6 +99,7 @@ export class FileController {
 
   @Delete('delete')
   @PreAuthorize('infra:file:delete')
+  @OperateLog('文件管理', '删除文件')
   @ApiOperation({ summary: '删除文件' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteFile(@Query('id') id?: string) {
@@ -105,6 +109,7 @@ export class FileController {
 
   @Delete('delete-list')
   @PreAuthorize('infra:file:delete')
+  @OperateLog('文件管理', '批量删除文件')
   @ApiOperation({ summary: '批量删除文件' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteFileList(@Query('ids') ids?: string | string[]) {

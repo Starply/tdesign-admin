@@ -18,6 +18,13 @@ export class OperateLogService {
     return this.prisma.client.system_operate_log.findFirst({ where: { id } });
   }
 
+  /** 创建操作日志，由 OperateLogInterceptor 在标记了 @OperateLog 的接口执行后调用 */
+  async createOperateLog(
+    data: Prisma.system_operate_logUncheckedCreateInput,
+  ): Promise<void> {
+    await this.prisma.client.system_operate_log.create({ data });
+  }
+
   /** 获得操作日志分页 */
   async getOperateLogPage(reqVO: OperateLogPageReqDto): Promise<PageResult<system_operate_log>> {
     const where = this.buildOperateLogWhere(reqVO);

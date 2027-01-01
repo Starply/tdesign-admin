@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import {
@@ -36,6 +37,7 @@ export class PostController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:post:create')
+  @OperateLog('岗位管理', '创建岗位')
   @ApiOperation({ summary: '创建岗位' })
   createPost(@Body() reqVO: PostSaveReqDto) {
     return this.postService.createPost(reqVO);
@@ -43,6 +45,7 @@ export class PostController {
 
   @Put('update')
   @PreAuthorize('system:post:update')
+  @OperateLog('岗位管理', '修改岗位')
   @ApiOperation({ summary: '修改岗位' })
   async updatePost(@Body() reqVO: PostSaveReqDto) {
     await this.postService.updatePost(reqVO);
@@ -51,6 +54,7 @@ export class PostController {
 
   @Delete('delete')
   @PreAuthorize('system:post:delete')
+  @OperateLog('岗位管理', '删除岗位')
   @ApiOperation({ summary: '删除岗位' })
   @ApiQuery({ name: 'id', required: true, description: '岗位编号' })
   async deletePost(@Query('id') id?: string) {
@@ -60,6 +64,7 @@ export class PostController {
 
   @Delete('delete-list')
   @PreAuthorize('system:post:delete')
+  @OperateLog('岗位管理', '批量删除岗位')
   @ApiOperation({ summary: '批量删除岗位' })
   @ApiQuery({ name: 'ids', required: true, description: '岗位编号列表，逗号分隔' })
   async deletePostList(@Query('ids') ids?: string | string[]) {

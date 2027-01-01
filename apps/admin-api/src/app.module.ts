@@ -13,6 +13,7 @@ import { HealthModule } from './modules/health/health.module';
 import { InfraModule } from './modules/infra/infra.module';
 import { DataPermissionGuard } from './modules/system/permission/data-permission.guard';
 import { PermissionGuard } from './modules/system/permission/permission.guard';
+import { OperateLogInterceptor } from './modules/system/logger/operate-log.interceptor';
 import { SystemModule } from './modules/system/system.module';
 
 @Module({
@@ -31,6 +32,7 @@ import { SystemModule } from './modules/system/system.module';
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
     { provide: APP_INTERCEPTOR, useClass: AccessLogInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: OperateLogInterceptor },
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: TenantGuard },

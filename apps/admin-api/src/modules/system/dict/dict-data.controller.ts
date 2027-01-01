@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import {
@@ -39,6 +40,7 @@ export class DictDataController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:dict:create')
+  @OperateLog('字典数据', '新增字典数据')
   @ApiOperation({ summary: '新增字典数据' })
   createDictData(@Body() reqVO: DictDataSaveReqDto) {
     return this.dictDataService.createDictData(reqVO);
@@ -46,6 +48,7 @@ export class DictDataController {
 
   @Put('update')
   @PreAuthorize('system:dict:update')
+  @OperateLog('字典数据', '修改字典数据')
   @ApiOperation({ summary: '修改字典数据' })
   async updateDictData(@Body() reqVO: DictDataSaveReqDto) {
     await this.dictDataService.updateDictData(reqVO);
@@ -54,6 +57,7 @@ export class DictDataController {
 
   @Delete('delete')
   @PreAuthorize('system:dict:delete')
+  @OperateLog('字典数据', '删除字典数据')
   @ApiOperation({ summary: '删除字典数据' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteDictData(@Query('id') id?: string) {
@@ -63,6 +67,7 @@ export class DictDataController {
 
   @Delete('delete-list')
   @PreAuthorize('system:dict:delete')
+  @OperateLog('字典数据', '批量删除字典数据')
   @ApiOperation({ summary: '批量删除字典数据' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表，逗号分隔' })
   async deleteDictDataList(@Query('ids') ids?: string | string[]) {

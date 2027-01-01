@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { CommonStatusEnum } from '../../../common/enums/common-status.enum';
 import { PageResult } from '../../../common/pojo/page-result';
@@ -32,6 +33,7 @@ export class TenantPackageController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('system:tenant-package:create')
+  @OperateLog('租户套餐', '创建租户套餐')
   @ApiOperation({ summary: '创建租户套餐' })
   createTenantPackage(@Body() reqVO: TenantPackageSaveReqDto) {
     return this.tenantPackageService.createTenantPackage(reqVO);
@@ -39,6 +41,7 @@ export class TenantPackageController {
 
   @Put('update')
   @PreAuthorize('system:tenant-package:update')
+  @OperateLog('租户套餐', '更新租户套餐')
   @ApiOperation({ summary: '更新租户套餐' })
   async updateTenantPackage(@Body() reqVO: TenantPackageSaveReqDto) {
     await this.tenantPackageService.updateTenantPackage(reqVO);
@@ -47,6 +50,7 @@ export class TenantPackageController {
 
   @Delete('delete')
   @PreAuthorize('system:tenant-package:delete')
+  @OperateLog('租户套餐', '删除租户套餐')
   @ApiOperation({ summary: '删除租户套餐' })
   @ApiQuery({ name: 'id', required: true, description: '套餐编号' })
   async deleteTenantPackage(@Query('id') id?: string) {
@@ -56,6 +60,7 @@ export class TenantPackageController {
 
   @Delete('delete-list')
   @PreAuthorize('system:tenant-package:delete')
+  @OperateLog('租户套餐', '批量删除租户套餐')
   @ApiOperation({ summary: '批量删除租户套餐' })
   @ApiQuery({ name: 'ids', required: true, description: '套餐编号列表，逗号分隔' })
   async deleteTenantPackageList(@Query('ids') ids?: string | string[]) {

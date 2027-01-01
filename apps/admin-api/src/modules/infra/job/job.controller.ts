@@ -12,6 +12,7 @@ import {
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { OperateLog } from '../../../common/decorator/operate-log.decorator';
 import { PreAuthorize } from '../../../common/decorator/pre-authorize.decorator';
 import { PageResult } from '../../../common/pojo/page-result';
 import {
@@ -40,6 +41,7 @@ export class JobController {
   @Post('create')
   @HttpCode(200)
   @PreAuthorize('infra:job:create')
+  @OperateLog('定时任务', '创建定时任务')
   @ApiOperation({ summary: '创建定时任务' })
   createJob(@Body() reqVO: JobSaveReqDto) {
     return this.jobService.createJob(reqVO);
@@ -47,6 +49,7 @@ export class JobController {
 
   @Put('update')
   @PreAuthorize('infra:job:update')
+  @OperateLog('定时任务', '更新定时任务')
   @ApiOperation({ summary: '更新定时任务' })
   async updateJob(@Body() reqVO: JobSaveReqDto) {
     await this.jobService.updateJob(reqVO);
@@ -55,6 +58,7 @@ export class JobController {
 
   @Put('update-status')
   @PreAuthorize('infra:job:update')
+  @OperateLog('定时任务', '修改定时任务状态')
   @ApiOperation({ summary: '更新定时任务的状态' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   @ApiQuery({ name: 'status', required: true, description: '状态' })
@@ -71,6 +75,7 @@ export class JobController {
 
   @Delete('delete')
   @PreAuthorize('infra:job:delete')
+  @OperateLog('定时任务', '删除定时任务')
   @ApiOperation({ summary: '删除定时任务' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async deleteJob(@Query('id') id?: string) {
@@ -80,6 +85,7 @@ export class JobController {
 
   @Delete('delete-list')
   @PreAuthorize('infra:job:delete')
+  @OperateLog('定时任务', '批量删除定时任务')
   @ApiOperation({ summary: '批量删除定时任务' })
   @ApiQuery({ name: 'ids', required: true, description: '编号列表' })
   async deleteJobList(@Query('ids') ids?: string | string[]) {
@@ -89,6 +95,7 @@ export class JobController {
 
   @Put('trigger')
   @PreAuthorize('infra:job:trigger')
+  @OperateLog('定时任务', '触发定时任务')
   @ApiOperation({ summary: '触发定时任务' })
   @ApiQuery({ name: 'id', required: true, description: '编号' })
   async triggerJob(@Query('id') id?: string) {
@@ -99,6 +106,7 @@ export class JobController {
   @Post('sync')
   @HttpCode(200)
   @PreAuthorize('infra:job:create')
+  @OperateLog('定时任务', '同步定时任务')
   @ApiOperation({ summary: '同步定时任务' })
   async syncJob() {
     await this.jobService.syncJob();
