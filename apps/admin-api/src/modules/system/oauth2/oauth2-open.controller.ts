@@ -98,13 +98,14 @@ export class OAuth2OpenController {
       throw exception(SystemErrorCodeConstants.OAUTH2_CLIENT_AUTHORIZED_GRANT_TYPE_NOT_EXISTS);
     }
     this.validateRedirectUri(client, redirectUri);
-    // 2. 校验 scope 是否超出客户端配置的范围
+    // 2. 校验 scope 是否超出客户端配置的范围，并筛出用户同意的 scope
     const scopes = this.parseScopes(scope);
     const clientScopes = this.parseJsonArray(client.scopes);
     const requestedScopes = Object.keys(scopes);
     if (requestedScopes.some((item) => !clientScopes.includes(item))) {
       throw exception(SystemErrorCodeConstants.OAUTH2_CLIENT_SCOPE_OVER);
     }
+    const approvedScopes = requestedScopes.filter((item) => scopes[item]);
     // 3. 处理自动授权：不满足预授权条件时返回 null，由前端展示授权页
     if (autoApprove === 'true') {
       const preApproved = await this.oauth2ApproveService.checkForPreApproval(
@@ -117,23 +118,26 @@ export class OAuth2OpenController {
         return null;
       }
     } else {
+      // 记录授权结果后，仅校验用户本次同意的 scope，未勾选的 scope 视为拒绝
       await this.oauth2ApproveService.updateAfterApproval(
         loginUser.id,
         loginUser.userType,
         clientId,
         scopes,
       );
+      if (approvedScopes.length === 0) {
+        return null;
+      }
       const approved = await this.oauth2ApproveService.checkForPreApproval(
         loginUser.id,
         loginUser.userType,
         clientId,
-        requestedScopes,
+        approvedScopes,
       );
       if (!approved) {
         return null;
       }
     }
-    const approvedScopes = requestedScopes.filter((item) => scopes[item]);
     if (approvedScopes.length === 0) {
       return null;
     }
