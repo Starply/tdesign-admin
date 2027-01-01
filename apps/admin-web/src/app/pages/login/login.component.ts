@@ -972,6 +972,8 @@ export class LoginComponent implements OnInit {
   setMode(mode: LoginMode): void {
     if (mode === this.mode()) return;
     if (this.mode() === 'qrcode') this.stopQrcode();
+    // 切换登录方式后旧的滑块验证码不再适用
+    this.captchaVerification.set('');
     this.mode.set(mode);
     if (mode === 'qrcode') void this.startQrcode();
   }
