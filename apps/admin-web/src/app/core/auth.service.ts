@@ -152,8 +152,13 @@ export class AuthService {
     return token;
   }
 
-  /** 发送短信验证码：scene 21 登录、23 重置密码。 */
-  async sendSmsCode(mobile: string, scene: number, tenantName: string): Promise<void> {
+  /** 发送短信验证码：scene 21 登录、23 重置密码（重置密码需要滑块验证码）。 */
+  async sendSmsCode(
+    mobile: string,
+    scene: number,
+    tenantName: string,
+    captchaVerification?: string,
+  ): Promise<void> {
     const name = tenantName.trim() || environment.tenantName;
     await this.setTenantByName(name);
     const result = await firstValueFrom(
@@ -161,6 +166,7 @@ export class AuthService {
         mobile,
         scene,
         tenantName: name,
+        captchaVerification: captchaVerification ?? '',
       }),
     );
     ensureOk(result, '发送验证码失败');

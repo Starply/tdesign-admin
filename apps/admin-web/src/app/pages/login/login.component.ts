@@ -1,4 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,9 +7,11 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import {
   TButton,
   TCheckbox,
@@ -26,7 +28,9 @@ import { environment } from '../../../environments/environment';
 import { AuthService } from '../../core/auth.service';
 import { I18nService } from '../../core/i18n.service';
 import type { LocaleCode } from '../../core/i18n.service';
+import { ApiResult } from '../../core/models';
 import { ThemeService } from '../../core/theme.service';
+import { SliderCaptchaComponent } from '../../ui/slider-captcha.component';
 
 const USERNAME_KEY = 'tdesign-admin.login.username';
 const TENANT_KEY = 'tdesign-admin.login.tenant';
@@ -73,7 +77,7 @@ function isUnauthorized(error: unknown): boolean {
 
 @Component({
   selector: 'app-login',
-  imports: [FormsModule, TButton, TCheckbox, TDivider, TDropdown, TInput, TQRCode, TTag],
+  imports: [FormsModule, TButton, TCheckbox, TDivider, TDropdown, TInput, TQRCode, TTag, SliderCaptchaComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="auth-page">
@@ -166,6 +170,12 @@ function isUnauthorized(error: unknown): boolean {
                   {{ t('login.forgot') }}
                 </t-button>
               </div>
+
+              @if (captchaEnabled()) {
+                <div class="field captcha-field">
+                  <app-slider-captcha (verifiedChange)="captchaVerification.set($event)" />
+                </div>
+              }
 
               <t-button
                 theme="primary"
@@ -365,6 +375,12 @@ function isUnauthorized(error: unknown): boolean {
                 />
               </div>
 
+              @if (captchaEnabled()) {
+                <div class="field captcha-field">
+                  <app-slider-captcha (verifiedChange)="captchaVerification.set($event)" />
+                </div>
+              }
+
               <t-button
                 theme="primary"
                 size="large"
@@ -449,6 +465,12 @@ function isUnauthorized(error: unknown): boolean {
                   (enter)="submitResetPassword()"
                 />
               </div>
+
+              @if (captchaEnabled()) {
+                <div class="field captcha-field">
+                  <app-slider-captcha (verifiedChange)="captchaVerification.set($event)" />
+                </div>
+              }
 
               <t-button
                 theme="primary"
@@ -862,6 +884,7 @@ export class LoginComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly message = inject(TMessageService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly http = inject(HttpClient);
 
   readonly t = (key: string, params?: Record<string, string | number>) =>
     this.i18n.t(key, params);
@@ -876,6 +899,11 @@ export class LoginComponent implements OnInit {
   readonly password = signal('');
   readonly remember = signal(true);
   readonly loading = signal(false);
+
+  // 滑块验证码
+  readonly captchaEnabled = signal(false);
+  readonly captchaVerification = signal('');
+  readonly captcha = viewChild(SliderCaptchaComponent);
 
   // 手机登录
   readonly mobile = signal('');
@@ -938,6 +966,7 @@ export class LoginComponent implements OnInit {
       this.mode.set('sso');
       void this.initSso();
     }
+    void this.loadCaptchaConfig();
   }
 
   setMode(mode: LoginMode): void {
@@ -980,12 +1009,16 @@ export class LoginComponent implements OnInit {
 
     this.loading.set(true);
     try {
-      await this.auth.login(username, password, { tenantName });
+      await this.auth.login(username, password, {
+        tenantName,
+        captchaVerification: this.requireCaptcha(),
+      });
       this.persistLogin(username, tenantName);
       this.message.success(this.t('login.loginSuccess'));
       await this.finishNavigation();
     } catch (error) {
       this.message.error(normalizeError(error, this.t('login.loginFailed')));
+      this.resetCaptcha();
     } finally {
       this.loading.set(false);
     }
@@ -1061,10 +1094,13 @@ export class LoginComponent implements OnInit {
     try {
       const tenantName = this.requireTenant();
       const mobile = this.validateMobile(this.resetMobile());
+      const captchaVerification = this.requireCaptcha();
       this.smsSending.set(true);
-      await this.auth.sendSmsCode(mobile, 23, tenantName);
+      await this.auth.sendSmsCode(mobile, 23, tenantName, captchaVerification);
       this.message.success(this.t('login.smsSent'));
       this.startCountdown('reset');
+      // 验证码已被消费，获取下一次短信前需要重新滑块
+      this.resetCaptcha();
     } catch (error) {
       this.message.error(normalizeError(error, this.t('login.sendCodeFailed')));
     } finally {
@@ -1122,11 +1158,13 @@ export class LoginComponent implements OnInit {
         nickname,
         password,
         confirmPassword: this.regConfirm(),
+        captchaVerification: this.requireCaptcha(),
       });
       this.message.success(this.t('login.registerSuccess'));
       await this.finishNavigation();
     } catch (error) {
       this.message.error(normalizeError(error, this.t('login.registerFailed')));
+      this.resetCaptcha();
     } finally {
       this.loading.set(false);
     }
@@ -1302,6 +1340,38 @@ export class LoginComponent implements OnInit {
       if (this.resetTimer) clearInterval(this.resetTimer);
       this.resetTimer = null;
     }
+  }
+
+  /** 读取后端验证码开关，决定是否渲染滑块（对应 yudao.captcha.enable） */
+  private async loadCaptchaConfig(): Promise<void> {
+    try {
+      const result = await firstValueFrom(
+        this.http.get<ApiResult<{ enable: boolean }>>('/admin-api/system/captcha/get-config'),
+      );
+      if (result.code === 0) {
+        this.captchaEnabled.set(!!result.data?.enable);
+      }
+    } catch {
+      // 读取失败时保持关闭，登录接口仍会按后端配置校验
+    }
+  }
+
+  /** 需要验证码时返回 captchaVerification，未完成滑块则抛出提示 */
+  private requireCaptcha(): string | undefined {
+    if (!this.captchaEnabled()) {
+      return undefined;
+    }
+    const value = this.captchaVerification();
+    if (!value) {
+      throw new Error(this.t('login.captchaRequired'));
+    }
+    return value;
+  }
+
+  /** 验证码已消费或登录失败后重置滑块 */
+  private resetCaptcha(): void {
+    this.captchaVerification.set('');
+    void this.captcha()?.refresh();
   }
 
   private requireTenant(): string {
