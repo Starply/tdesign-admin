@@ -61,6 +61,7 @@
 - 数据层作用域：Prisma 代理自动追加 `deleted = false` 与当前 `tenant_id` 条件，新增自动补全 `tenant_id`，支持 `RequestContext.runWithoutTenant` / `runWithTenant` / `runWithDeleted` 与交互式事务；同时将 MySQL DATETIME 按 `Asia/Shanghai (+08:00)` 与 Java `LocalDateTime` 对齐读写；
 - system 模块（认证 + 核心模块 + 租户/部门/岗位 + 个人中心与认证扩展已完成）：
   - 认证闭环：`POST /system/auth/login`、`logout`、`refresh-token`、`GET /system/auth/get-permission-info`；
+  - 滑块验证码：`GET /system/captcha/get-config`、`GET /system/captcha/get`、`POST /system/captcha/check`（AJ-Captcha 等价实现：Redis 存挑战、校验拖拽坐标、`captchaVerification` 一次性消费；`CAPTCHA_ENABLE=true` 时登录/注册/重置密码统一校验）；
   - 认证扩展：`POST /system/auth/register`（读取 `system.user.register-enabled` 注册开关与租户配额）、`send-sms-code`、`sms-login`、`reset-password`、`GET /system/auth/social-auth-redirect`、`POST /system/auth/social-login`、`POST /system/auth/create-qrcode`、`confirm-qrcode`、`qrcode-login`；短信验证码服务（场景/频率/每日上限/每 IP 限流/校验次数限制、Redis Lua 计数、写短信日志，本地 begin/end-code 均为 `9999`）；扫码登录 Redis Hash 结构与 Java 一致（TTL 180 秒，Lua 原子创建/确认/轮询）；
   - 个人中心：`GET /system/user/profile/get`（含角色/部门/岗位精简信息）、`PUT /system/user/profile/update`、`PUT /system/user/profile/update-password`；
   - 权限分配：`/system/permission/list-role-menus`、`assign-role-menu`、`assign-role-data-scope`、`list-user-roles`、`assign-user-role`；
@@ -72,7 +73,7 @@
   - 部门：列表/精简列表/详情/新增/修改/删除/批量删除；校验父子层级、环路、同级重名、存在子部门不可删除；
   - 岗位：分页/详情/精简列表/新增/修改/删除/批量删除/导出 Excel；
   - 字典类型与字典数据：分页/详情/精简列表/新增/修改/删除/批量删除/导出 Excel，校验名称与类型唯一、字典值唯一、存在字典数据不可删除类型；
-  - 通知公告：分页/详情/新增/修改/删除/批量删除/推送（WebSocket / SSE，当前无在线会话时与 Java 一致无副作用）；
+  - 通知公告：分页/详情/新增/修改/删除/批量删除/推送（按 `transport` 参数通过 WebSocket 或 SSE 会话下发 `notice-push`，无在线会话时与 Java 一致无副作用）；
   - 地区：中国省市区树（`area.csv`）与 IP 归属地查询（`ip2region.xdb`，返回 `江苏省 南京市` 等格式化地区名）；
   - 日志：登录日志分页/详情/导出（支持成功/失败筛选）、操作日志分页/详情/导出（填充操作人昵称与用户类型字典）；
   - 站内信：模板分页/详情/精简列表/新增/修改/删除/批量删除（自动解析 `{param}` 参数并清理 `notify_template*` 缓存）、发送站内信、站内信管理分页、我的站内信分页/标记已读/全部已读/未读列表与未读数量；
@@ -83,7 +84,7 @@
 - 权限校验：`PermissionService` + `@PreAuthorize(...)` + 全局 `PermissionGuard`，各业务控制器已按 Java 端注解接入；权限变更后清理与 Java 端共用的 Spring Cache 键；
 - Swagger：`/swagger-ui`、`/v3/api-docs`；启用 `@nestjs/swagger` CLI 插件从 DTO 与注释自动生成 Schema，全局注入 Bearer 认证与 `tenant-id` 请求头，支持授权信息持久化；
 - 其他：Redis 服务封装、请求访问日志、健康检查 `/admin-api/health`；
-- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；infra 已迁移参数配置、文件配置/文件（DB/本地存储上传下载）、数据源配置（真实连接校验）、定时任务/任务日志（CRUD、状态、触发记录、CRON 下次执行时间、导出；当前未接入 Quartz 处理器）、API 访问/错误日志（分页/详情/导出/处理状态）、代码生成（真实 information_schema 表结构导入、同步、预览与 ZIP 下载）、WebSocket（`/infra/ws` token 鉴权、ping/pong、演示消息广播）、Redis 监控、SSE 配置；demo 示例、Druid/Java 监控、AJ-Captcha 验证码、短信回调、app 端接口、数据权限插件随后续批次迁移。
+- Prisma schema 已从本机 `ruoyi-pro` 库逆向生成（48 个模型，覆盖 system / infra / yudao demo 表）；infra 已迁移参数配置、文件配置/文件（DB/本地存储上传下载）、数据源配置（真实连接校验）、定时任务（真实调度：处理器注册表、CRON 解析、启停/手动触发/同步、重试与监控超时、任务日志）、任务日志、API 访问/错误日志（分页/详情/导出/处理状态）、代码生成（真实 information_schema 表结构导入、同步、预览与 ZIP 下载）、WebSocket（`/infra/ws` token 鉴权、ping/pong、演示消息广播）、SSE（`/infra/sse/connect` token 鉴权、心跳、retry、演示消息，`SSE_ENABLE` 控制开关）、Redis 监控；demo 示例、Druid/Java 监控、短信回调、app 端接口随后续批次迁移。
 
 ## 快速开始
 
@@ -126,15 +127,15 @@ tdesign-admin/
 
 | 能力 | 后端现状 | 前端处理 |
 | --- | --- | --- |
-| 定时任务开启/暂停/执行 | 调度器被禁用，接口返回 501 | 页面直接展示后端错误信息，不做本地伪造 |
+| 定时任务开启/暂停/执行 | 已接入真实调度器；Nest 端仅注册 `demoJob`、`cleanExpiredTokenJob`，其余 Java 处理器在调度时跳过 | 页面直接展示后端错误信息，不做本地伪造；新建任务要求处理器已注册 |
 | 数据源配置 | 只有 `/list`，没有 `/page` | 全量加载后做名称过滤与前端分页 |
 | API 访问日志 | 采集开关关闭，列表为 0 条 | 页面可正常查询/分页，等待数据产生 |
 | 代码生成详情/预览/同步/删除 | 参数名为 `tableId`（非 `id`） | 已按 `tableId` 对接并端到端验证 |
-| SSE | `yudao.sse.enable=false` | 展示配置信息与未开启提示，开启后可直接连接 |
+| SSE | Nest 端 `SSE_ENABLE=true` 时真实可连（心跳 15 秒、retry 3 秒） | 读取 `get-config` 展示开关与真实路径，可连接、收发演示消息并显示会话数 |
 | Java 监控 / 链路追踪 | 后端无对应 API，原版即 iframe 外链 | 未配置时展示说明；在 `environment.ts` 填 `adminServerUrl` / `skywalkingUrl` 后自动嵌入 |
 | 短信模板新增/编辑 | 后端 create/update 返回「系统异常」（500） | 页面如实提示后端错误，列表、编辑弹窗与渠道下拉正常 |
 | 文件上传 | 依赖当前主文件配置；本机 S3（RustFS）未启动时会失败 | 上传失败时展示后端真实错误 |
-| 登录图片验证码 | 本地后端配置 `yudao.captcha.enable=false` | 未渲染滑块组件，登录/注册/短信请求预留 `captchaVerification` 字段 |
+| 登录图片验证码 | Nest 端已实现滑块验证码，`CAPTCHA_ENABLE` 控制开关 | 登录页读取 `/system/captcha/get-config`，开启后渲染滑块并要求先完成验证 |
 | 用户注册 | 后端 `system.user.register-enabled` 控制开关，默认开启 | 注册表单校验与接口已按真实后端对接，错误原样提示 |
 | 社交登录回调 | 后端可生成企业微信/钉钉授权地址，真实回调需第三方平台配置 | 已实现授权跳转与 `/social-login` 回调绑定页 |
 
@@ -153,7 +154,11 @@ tdesign-admin/
 - Token 无感刷新：将 `tdesign-admin-access-token` 置为失效值后刷新 `/system/user`，自动通过 refresh-token 换新令牌并重放请求，页面停留原路由、菜单与 19 条用户数据正常加载，控制台无报错；
 - 权限与字典：站内信模板的类型下拉与类型列均来自后端字典（通知公告/系统消息），操作按钮按 `*hasPerm` 渲染；admin 为 `*:*:*`，隐藏分支待普通角色账号补充验证；
 - 登录页：左右分栏品牌区 + 多模式登录表单，支持租户/账号密码登录、记住账号与租户、演示账号一键填入、暗色/亮色切换、手机短信登录与 60 秒倒计时、二维码登录（`t-qrcode` 渲染 + 2 秒轮询 + 失效刷新）、注册、忘记密码（短信验证码重置）、第三方登录入口与 `/social-login` 回调绑定页、OAuth2 SSO 授权页（`/sso`）；账号登录与 SSO 授权面板已在浏览器验证，扫码创建→确认→轮询领取令牌已通过真实后端接口验证；
-- 定时任务、数据源、SSE、监控外链等受后端能力限制的场景，验证了错误提示或占位说明；
+- 定时任务：Nest 端新建「清理过期令牌」任务（`*/10 * * * * ?`）后 `infra_job_log` 出现真实执行记录（耗时不恒为 0、结果为「清理过期访问令牌 14 条」），停用后不再新增；手动触发 `demoJob` 返回成功且日志状态为成功；非法 CRON 与未注册处理器在保存时被拒绝；
+- SSE：`/infra/sse/get-config` 返回真实开关与路径，`/connect` 收到 `retry`、连接成功、心跳与 `send-demo` 消息，断开后会话数回到 0；
+- 公告推送：SSE 与 WebSocket 会话均收到 `notice-push`（含公告标题与内容），顶栏在线管理员收到提示并刷新未读数；
+- 滑块验证码：错误坐标被拒绝，正确坐标通过；未携带/错误 `captchaVerification` 登录被拒绝，正确验证码可登录且不可重复使用；登录页滑块渲染、「请先完成滑块验证」提示与拖拽失败重试已在浏览器验证；
+- 定时任务、数据源、监控外链等其余受后端能力限制的场景，验证了错误提示或占位说明；
 - 验证统一连接真实后端，要求浏览器控制台无报错。
 
 ## 文档
