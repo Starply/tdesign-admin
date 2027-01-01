@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, type system_notice } from '@prisma/client';
 
+import { UserTypeEnum } from '../../../common/enums/user-type.enum';
 import { GlobalErrorCodeConstants } from '../../../common/exception/global-error-code.constants';
 import { exception, exception0 } from '../../../common/exception/service-exception.util';
 import { PageResult } from '../../../common/pojo/page-result';
 import { PrismaService } from '../../../framework/prisma/prisma.service';
+import { RealtimeService, type RealtimeTransport } from '../../../framework/realtime/realtime.service';
 import { SystemErrorCodeConstants } from '../system-error-code.constants';
 import type { NoticePageReqDto, NoticeSaveReqDto } from './notice.dto';
 
@@ -16,7 +18,12 @@ const TRANSPORT_SSE = 'SSE';
  */
 @Injectable()
 export class NoticeService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(NoticeService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: RealtimeService,
+  ) {}
 
   /** 创建通知公告 */
   async createNotice(reqVO: NoticeSaveReqDto): Promise<bigint> {
@@ -99,7 +106,7 @@ export class NoticeService {
 
   /**
    * 推送通知公告。对应芋道通过 WebSocket / SSE 向在线管理员发送 notice-push 消息。
-   * 当前 Nest 端尚未迁移 WebSocket / SSE 会话管理，无在线连接时与 Java 一样无副作用。
+   * 没有在线会话时只记录日志，与 Java 端一致保持无副作用。
    */
   async pushNotice(id: bigint, transport: string): Promise<void> {
     const notice = await this.getNotice(id);
@@ -112,6 +119,21 @@ export class NoticeService {
         '推送方式必须是 WEBSOCKET 或 SSE',
       );
     }
+    const targetTransport: RealtimeTransport = transport === TRANSPORT_SSE ? 'SSE' : 'WEBSOCKET';
+    const content = JSON.stringify({
+      id: Number(notice.id),
+      title: notice.title,
+      type: notice.type,
+      content: notice.content,
+      createTime: notice.create_time.getTime(),
+    });
+    const delivered = this.realtime.broadcast('notice-push', content, {
+      transport: targetTransport,
+      userType: UserTypeEnum.ADMIN,
+    });
+    this.logger.log(
+      `[pushNotice][公告(${notice.id}) 已通过 ${targetTransport} 推送给 ${delivered} 个在线会话]`,
+    );
   }
 
   private async validateNoticeExists(id: bigint | null): Promise<void> {

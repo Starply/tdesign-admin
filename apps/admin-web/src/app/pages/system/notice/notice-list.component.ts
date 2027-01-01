@@ -200,7 +200,16 @@ const EMPTY_FORM: NoticeForm = {
       (visibleChange)="pushVisible.set($event)"
       (confirm)="confirmPush()"
     >
-      确认发布公告「{{ pendingPush()?.title }}」吗？发布后会推送给系统用户。
+      <p>确认发布公告「{{ pendingPush()?.title }}」吗？发布后会推送给在线的系统用户。</p>
+      <t-form [labelWidth]="90">
+        <t-form-item label="推送方式" name="transport">
+          <t-select
+            [options]="transportOptions"
+            [value]="pushTransport()"
+            (valueChange)="onTransportChange($event)"
+          />
+        </t-form-item>
+      </t-form>
     </t-dialog>
 
     <app-batch-delete-dialog
@@ -224,6 +233,12 @@ export class NoticeListComponent extends CrudPage<NoticeRow, NoticeForm> {
   readonly pushVisible = signal(false);
   readonly pendingPush = signal<NoticeRow | null>(null);
   readonly pushing = signal(false);
+  readonly pushTransport = signal<string>('WEBSOCKET');
+
+  readonly transportOptions = [
+    { label: 'WebSocket', value: 'WEBSOCKET' },
+    { label: 'SSE', value: 'SSE' },
+  ];
 
   readonly typeOptions = [
     { label: '通知', value: 1 },
@@ -294,6 +309,10 @@ export class NoticeListComponent extends CrudPage<NoticeRow, NoticeForm> {
     this.pushVisible.set(true);
   }
 
+  onTransportChange(value: unknown): void {
+    this.pushTransport.set(value === 'SSE' ? 'SSE' : 'WEBSOCKET');
+  }
+
   async confirmPush(): Promise<void> {
     const row = this.pendingPush();
     if (!row) return;
@@ -301,7 +320,7 @@ export class NoticeListComponent extends CrudPage<NoticeRow, NoticeForm> {
     try {
       const result = await firstValueFrom(
         this.http.post<ApiResult<boolean>>('/admin-api/system/notice/push', null, {
-          params: { id: row.id },
+          params: { id: row.id, transport: this.pushTransport() },
         }),
       );
       if (result.code !== 0) throw new Error(result.msg ?? '发布失败');

@@ -41,6 +41,7 @@ import type {
 } from '@tdesign-ng/components';
 import { TIcon, TD_ICON_NAMES } from '@tdesign-ng/icons';
 
+import { environment } from '../../environments/environment';
 import { AuthService } from '../core/auth.service';
 import { I18nService } from '../core/i18n.service';
 import type { LocaleCode } from '../core/i18n.service';
@@ -800,6 +801,7 @@ export class AdminLayoutComponent {
   private readonly reuse = inject(RouteReuseStrategy) as TabsReuseStrategy;
   private readonly mobileQuery = window.matchMedia(MOBILE_QUERY);
   private flyoutTimer: ReturnType<typeof setTimeout> | null = null;
+  private noticeSocket: WebSocket | null = null;
 
   readonly t = (key: string, params?: Record<string, string | number>) =>
     this.i18n.t(key, params);
@@ -989,9 +991,12 @@ export class AdminLayoutComponent {
       clearInterval(clockTimer);
       clearInterval(unreadTimer);
       this.clearFlyoutTimer();
+      this.noticeSocket?.close();
+      this.noticeSocket = null;
     });
 
     void this.loadUnreadCount();
+    this.connectNoticeSocket();
 
     this.router.events
       .pipe(
@@ -1260,6 +1265,55 @@ export class AdminLayoutComponent {
       if (result.code === 0) this.unreadCount.set(Number(result.data) || 0);
     } catch {
       // 未读数量获取失败不打扰页面
+    }
+  }
+
+  /**
+   * 连接 /infra/ws，接收后端推送的公告（notice-push）。
+   * 收到通知后刷新顶栏未读数并提示在线管理员；连接失败保持静默，不影响页面使用。
+   */
+  private connectNoticeSocket(): void {
+    const token = this.auth.accessToken();
+    if (!token || typeof WebSocket === 'undefined') {
+      return;
+    }
+    try {
+      const wsBase = environment.backendBase.replace(/^http/, 'ws');
+      const socket = new WebSocket(
+        `${wsBase}/infra/ws?token=${encodeURIComponent(token)}&clientId=admin-layout`,
+      );
+      this.noticeSocket = socket;
+      socket.onmessage = (event) => {
+        const envelope = this.parseSocketMessage(event.data);
+        if (!envelope || envelope.type !== 'notice-push') return;
+        let title = '';
+        try {
+          title = (JSON.parse(envelope.content) as { title?: string }).title ?? '';
+        } catch {
+          title = '';
+        }
+        this.message.info(this.t('user.noticePush', { title }));
+        void this.loadUnreadCount();
+      };
+      socket.onclose = () => {
+        this.noticeSocket = null;
+      };
+    } catch {
+      this.noticeSocket = null;
+    }
+  }
+
+  private parseSocketMessage(raw: unknown): { type: string; content: string } | null {
+    if (typeof raw !== 'string') return null;
+    try {
+      const parsed = JSON.parse(raw) as { type?: unknown; content?: unknown };
+      if (typeof parsed.type !== 'string') return null;
+      return {
+        type: parsed.type,
+        content: typeof parsed.content === 'string' ? parsed.content : '',
+      };
+    } catch {
+      return null;
     }
   }
 
