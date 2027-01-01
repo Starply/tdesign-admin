@@ -14,6 +14,9 @@ import { FileService } from './file/file.service';
 import { FileStorageService } from './file/file-storage.service';
 import { JobLogController } from './job/job-log.controller';
 import { JobController } from './job/job.controller';
+import { JobHandlerRegistry } from './job/job-handler.registry';
+import { JobHandlersService } from './job/job-handlers.service';
+import { JobSchedulerService } from './job/job-scheduler.service';
 import { JobService } from './job/job.service';
 import { ApiAccessLogController } from './logger/api-access-log.controller';
 import { ApiErrorLogController } from './logger/api-error-log.controller';
@@ -45,6 +48,9 @@ import { WebSocketService } from './websocket/websocket.service';
     FileConfigService,
     FileService,
     DataSourceConfigService,
+    JobHandlerRegistry,
+    JobHandlersService,
+    JobSchedulerService,
     JobService,
     ApiAccessLogService,
     ApiErrorLogService,

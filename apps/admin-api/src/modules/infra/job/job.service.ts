@@ -7,31 +7,31 @@ import { PrismaService } from '../../../framework/prisma/prisma.service';
 import { InfraErrorCodeConstants } from '../infra-error-code.constants';
 import { parseDateTimeValue } from '../../system/utils/system.util';
 import { getNextCronTimes, isValidCronExpression } from './cron.util';
+import {
+  JOB_STATUS_INIT,
+  JOB_STATUS_NORMAL,
+  JOB_STATUS_STOP,
+} from './job.constants';
+import { JobHandlerRegistry } from './job-handler.registry';
+import { JobSchedulerService } from './job-scheduler.service';
 import type { JobLogPageReqDto, JobPageReqDto, JobSaveReqDto } from './job.dto';
-
-/** 任务状态：初始化中 */
-const JOB_STATUS_INIT = 0;
-/** 任务状态：开启 */
-const JOB_STATUS_NORMAL = 1;
-/** 任务状态：暂停 */
-const JOB_STATUS_STOP = 2;
-
-/** 任务日志状态：运行中 */
-const JOB_LOG_STATUS_RUNNING = 0;
-/** 任务日志状态：成功 */
-const JOB_LOG_STATUS_SUCCESS = 1;
 
 /**
  * 定时任务 Service，对应芋道 JobServiceImpl + JobLogServiceImpl。
- * 当前 NestJS 运行时未接入 Quartz 调度器与 Java JobHandler，任务配置与日志能力保持契约一致。
+ * 任务配置通过 JobSchedulerService 实时进入调度器，执行结果写入 infra_job_log。
  */
 @Injectable()
 export class JobService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly scheduler: JobSchedulerService,
+    private readonly registry: JobHandlerRegistry,
+  ) {}
 
   /** 创建定时任务 */
   async createJob(reqVO: JobSaveReqDto): Promise<bigint> {
     this.validateCronExpression(reqVO.cronExpression);
+    this.validateHandlerName(reqVO.handlerName);
     const existing = await this.prisma.client.infra_job.findFirst({
       where: { handler_name: reqVO.handlerName },
     });
@@ -51,16 +51,20 @@ export class JobService {
       },
     });
     // 对齐 Java：任务加入调度器后状态更新为开启
-    await this.prisma.client.infra_job.updateMany({
+    const updated = await this.prisma.client.infra_job.updateMany({
       where: { id: created.id },
       data: { status: JOB_STATUS_NORMAL, update_time: new Date() },
     });
+    if (updated.count > 0) {
+      await this.scheduler.sync();
+    }
     return created.id;
   }
 
   /** 修改定时任务 */
   async updateJob(reqVO: JobSaveReqDto): Promise<void> {
     this.validateCronExpression(reqVO.cronExpression);
+    this.validateHandlerName(reqVO.handlerName);
     const id = reqVO.id !== undefined && reqVO.id !== null ? BigInt(reqVO.id) : null;
     const job = await this.validateJobExists(id);
     if (job.status !== JOB_STATUS_NORMAL) {
@@ -79,6 +83,8 @@ export class JobService {
         update_time: new Date(),
       },
     });
+    // CRON / 处理器变化后需要重建调度
+    await this.scheduler.sync();
   }
 
   /** 修改定时任务状态 */
@@ -94,34 +100,23 @@ export class JobService {
       where: { id },
       data: { status, update_time: new Date() },
     });
+    if (status === JOB_STATUS_NORMAL) {
+      this.validateHandlerName(job.handler_name);
+      this.scheduler.schedule({ ...job, status });
+    } else {
+      this.scheduler.unschedule(id);
+    }
   }
 
-  /** 手动触发一次定时任务，记录一条执行日志 */
+  /** 手动触发一次定时任务，执行结束后写入执行日志 */
   async triggerJob(id: bigint): Promise<void> {
     const job = await this.validateJobExists(id);
-    const now = new Date();
-    const executeCount = await this.prisma.client.infra_job_log.count({
-      where: { job_id: job.id },
-    });
-    await this.prisma.client.infra_job_log.create({
-      data: {
-        job_id: job.id,
-        handler_name: job.handler_name,
-        handler_param: job.handler_param,
-        execute_index: executeCount + 1,
-        begin_time: now,
-        end_time: now,
-        duration: 0,
-        status: JOB_LOG_STATUS_SUCCESS,
-        result: '任务触发成功（当前 NestJS 环境未接入 Quartz 处理器，仅记录触发日志）',
-      },
-    });
+    await this.scheduler.trigger(job);
   }
 
-  /** 同步定时任务到调度器；当前无 Quartz，保持接口可用 */
+  /** 同步定时任务到调度器，重建全部任务的调度 */
   async syncJob(): Promise<void> {
-    // 校验已有任务配置仍然存在，对齐 Java 同步时对全部任务的加载行为
-    await this.prisma.client.infra_job.findMany({ select: { id: true } });
+    await this.scheduler.sync();
   }
 
   /** 删除定时任务 */
@@ -131,6 +126,7 @@ export class JobService {
       where: { id },
       data: { deleted: true, update_time: new Date() },
     });
+    this.scheduler.unschedule(id);
   }
 
   /** 批量删除定时任务 */
@@ -142,6 +138,9 @@ export class JobService {
       where: { id: { in: ids } },
       data: { deleted: true, update_time: new Date() },
     });
+    for (const id of ids) {
+      this.scheduler.unschedule(id);
+    }
   }
 
   /** 获得定时任务 */
@@ -260,6 +259,13 @@ export class JobService {
   private validateCronExpression(cronExpression: string): void {
     if (!isValidCronExpression(cronExpression)) {
       throw exception(InfraErrorCodeConstants.JOB_CRON_EXPRESSION_VALID);
+    }
+  }
+
+  /** 校验处理器已在 Nest 端注册，避免创建永远不会执行的任务 */
+  private validateHandlerName(handlerName: string): void {
+    if (!this.registry.has(handlerName)) {
+      throw exception(InfraErrorCodeConstants.JOB_HANDLER_BEAN_NOT_EXISTS);
     }
   }
 }
