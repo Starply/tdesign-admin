@@ -35,6 +35,9 @@ import { NotifyTemplateController } from './notify/notify-template.controller';
 import { NotifyTemplateService } from './notify/notify-template.service';
 import { OAuth2ClientController } from './oauth2/oauth2-client.controller';
 import { OAuth2ClientService } from './oauth2/oauth2-client.service';
+import { OAuth2ApproveService } from './oauth2/oauth2-approve.service';
+import { OAuth2CodeService } from './oauth2/oauth2-code.service';
+import { OAuth2OpenController } from './oauth2/oauth2-open.controller';
 import { OAuth2TokenController } from './oauth2/oauth2-token.controller';
 import { OAuth2TokenService } from './oauth2/oauth2-token.service';
 import { SmsChannelController } from './sms/sms-channel.controller';
@@ -86,6 +89,7 @@ import { UserService } from './user/user.service';
     NotifyMessageController,
     OAuth2ClientController,
     OAuth2TokenController,
+    OAuth2OpenController,
     SocialClientController,
     SocialUserController,
     MailAccountController,
@@ -122,6 +126,8 @@ import { UserService } from './user/user.service';
     NotifyTemplateService,
     OAuth2ClientService,
     OAuth2TokenService,
+    OAuth2ApproveService,
+    OAuth2CodeService,
     SocialClientService,
     SocialUserService,
     MailAccountService,
@@ -159,6 +165,8 @@ import { UserService } from './user/user.service';
     NotifyTemplateService,
     OAuth2ClientService,
     OAuth2TokenService,
+    OAuth2ApproveService,
+    OAuth2CodeService,
     SocialClientService,
     SocialUserService,
     MailAccountService,
