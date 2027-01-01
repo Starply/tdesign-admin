@@ -113,7 +113,7 @@ tdesign-admin/
 ├─ apps/
 │  ├─ admin-web/     # Angular 前端
 │  └─ admin-api/     # NestJS 后端（基础框架）
-├─ docs/             # 现状、可行性、迁移方案、验证记录
+├─ docs/             # 现状与可行性、迁移方案、剩余迁移计划、接口清单
 ├─ pnpm-workspace.yaml
 └─ package.json
 ```
@@ -158,16 +158,15 @@ tdesign-admin/
 
 ## 文档
 
-- [01 现状盘点](./docs/01-现状盘点.md)
-- [02 前端复写可行性（Angular + tdesign-ng）](./docs/02-前端复写可行性.md)
-- [03 迁移方案与排期](./docs/03-迁移方案.md)
-- [04 PoC 验证记录](./docs/04-PoC验证记录.md)
-- [05 接口清单](./docs/05-接口清单.md)
+- [01 现状与可行性](./docs/01-现状与可行性.md)
+- [02 迁移方案](./docs/02-迁移方案.md)
+- [03 剩余模块迁移计划](./docs/03-剩余模块迁移计划.md)
+- [04 接口清单](./docs/04-接口清单.md)
 
 ## 已识别的主要风险
 
 1. `tdesign-ng` 为 0.x 社区预发布，minor 版本可能有破坏性变更。
-2. 原项目重度依赖的 `form-create` 在 Angular 无等价方案，需要自研 SchemaForm。
-3. 动态路由的组件映射需要显式注册表，可由脚本生成。
+2. 原项目重度依赖的 `form-create` 在 Angular 无等价方案，当前表单构建器为轻量实现。
+3. 动态路由的组件映射需要显式注册表（`core/view-registry.ts`），新增页面必须登记。
 
-详见 [02 前端复写可行性](./docs/02-前端复写可行性.md) 与 [04 PoC 验证记录](./docs/04-PoC验证记录.md)。
+详见 [01 现状与可行性](./docs/01-现状与可行性.md) 与 [03 剩余模块迁移计划](./docs/03-剩余模块迁移计划.md)。
